@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#050b14" />
+    <meta
+      name="description"
+      content="Explore les huit planètes et vingt-deux lunes du Système solaire à l’échelle. Positions calculées à l’heure actuelle avec les éphémérides du JPL."
+    />
+    <title>Orbites · Le Système solaire en direct</title>
+    <link rel="icon" href="orbite.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="ephemerides.js"></script>
+    <script defer src="textures.js"></script>
+    <script defer src="carte.js"></script>
+  </head>
+  <body>
+    <main id="ecliptique-live">
+      <header>
+        <h1><img src="orbite.svg" alt="" width="34" height="34" />Orbites</h1>
+        <span class="subtitle">Atlas du Système solaire</span>
+        <div class="tools">
+          <button
+            type="button"
+            class="help"
+            data-f="about"
+            aria-haspopup="dialog"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 16v-5m0-3v.2" />
+            </svg>
+            Guide
+          </button>
+          <button
+            type="button"
+            data-f="full"
+            aria-label="Plein écran"
+            title="Plein écran"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <div class="solar-frame">
+        <canvas
+          data-f="map"
+          width="740"
+          height="500"
+          role="img"
+          aria-label="Soleil, huit planètes et vingt-deux lunes. Choisis un astre pour t’en approcher. Les petits astres sont agrandis sauf en mode Tailles réelles."
+        ></canvas>
+        <div data-f="boot" class="solar-loading" role="status">
+          Calcul des positions…
+        </div>
+        <div data-f="alert" class="solar-loading" role="status" hidden>
+          Limite des éphémérides atteinte (2025–2031).
+        </div>
+        <noscript>Active JavaScript pour afficher les orbites.</noscript>
+      </div>
+      <nav aria-label="Commandes de la carte">
+        <div class="controls">
+          <div class="targets" role="group" aria-label="Point de vue">
+            <button
+              type="button"
+              data-f="home"
+              aria-label="Revenir à la vue d’ensemble"
+              title="Revenir à la vue d’ensemble"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="m9 4-6 6 6 6M4 10h10a6 6 0 0 1 0 12"
+                  transform="translate(0 -1)"
+                />
+              </svg>
+            </button>
+            <label class="picker">
+              <select data-f="body" aria-label="Centrer sur un astre"></select>
+            </label>
+            <button
+              type="button"
+              data-f="less"
+              aria-label="Dézoomer"
+              title="Dézoomer"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              data-f="more"
+              aria-label="Zoomer"
+              title="Zoomer"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14M12 5v14" />
+              </svg>
+            </button>
+          </div>
+          <div class="options" role="group" aria-label="Temps et échelle">
+            <label class="picker speed">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 6v6l4 2" />
+              </svg>
+              <select aria-label="Écoulement du temps" data-f="speed">
+                <option value="1">Direct</option>
+                <option value="0">Pause</option>
+                <option value="3600">1 h / s</option>
+                <option value="86400">1 j / s</option>
+                <option value="604800">7 j / s</option>
+                <option value="2592000">30 j / s</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              data-f="flat"
+              aria-pressed="false"
+              aria-label="Vue à plat du plan orbital"
+            >
+              À plat
+            </button>
+            <button type="button" data-f="actual" aria-pressed="false">
+              Tailles réelles
+            </button>
+          </div>
+        </div>
+        <div data-f="read" class="sr-only" aria-live="polite"></div>
+      </nav>
+    </main>
+    <dialog id="guide" aria-labelledby="titre-guide">
+      <div class="guide-head">
+        <h2 id="titre-guide">Explorer les orbites</h2>
+        <button
+          type="button"
+          data-f="close"
+          aria-label="Fermer le guide"
+          autofocus
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m6 6 12 12M6 18 18 6" />
+          </svg>
+        </button>
+      </div>
+      <p>
+        Touche une planète ou son nom pour découvrir ses lunes. Touche-la à
+        nouveau pour un gros plan. La flèche te ramène à la vue précédente.
+      </p>
+      <p>
+        Glisse le doigt pour te déplacer. Pour zoomer, écarte deux doigts ou
+        utilise la molette ou les touches <strong>+</strong> et
+        <strong>−</strong>.
+      </p>
+      <p>
+        Essaie <strong>Jupiter</strong> à <strong>1 h / s</strong> pour suivre
+        ses quatre grandes lunes. Sélectionne <strong>Direct</strong> pour
+        retrouver l’heure actuelle en UTC.
+      </p>
+      <h3>Lire la carte</h3>
+      <p>
+        Les distances suivent une échelle linéaire en projection.
+        <strong>À plat</strong> montre le plan orbital de référence vu de
+        dessus. Une unité astronomique (ua) vaut environ 150 millions de
+        kilomètres.
+      </p>
+      <p>
+        Les petits astres sont agrandis pour rester visibles. En mode
+        <strong>Tailles réelles</strong>, un cercle repère ceux qui font moins
+        de quelques pixels. Sur la vue générale, les noms des quatre planètes
+        internes sont regroupés sous le Soleil.
+      </p>
+      <h3>Données et crédits</h3>
+      <p>
+        Positions géométriques interpolées à partir des éphémérides
+        <a
+          href="https://ssd.jpl.nasa.gov/horizons/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >JPL Horizons</a
+        >
+        de 2025 à 2031. Les orbites représentent des ellipses instantanées. Les
+        surfaces et leur rotation sont illustratives.
+      </p>
+      <p>
+        Textures redimensionnées et adaptées de
+        <a
+          href="https://www.solarsystemscope.com/textures/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Solar System Scope</a
+        >
+        (<a
+          href="https://creativecommons.org/licenses/by/4.0/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >CC BY 4.0</a
+        >), NASA, JPL et USGS. Certaines cartes de satellites proviennent de
+        <a
+          href="https://github.com/Sanghel/solar-system-3d"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Sanghel</a
+        >.
+      </p>
+    </dialog>
+  </body>
+</html>
