@@ -1,0 +1,76 @@
+Orbites · Sources de la ceinture principale
+
+Positions héliocentriques des 20 corps, NASA/JPL Horizons
+https://ssd.jpl.nasa.gov/horizons/
+Distribution de fond, NASA/JPL Small-Body Database
+https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html
+Les éléments de l'échantillon sont arrondis puis propagés selon le modèle à deux corps.
+La traversée et les fragments des anneaux sont illustratifs.
+
+Mosaïques et reliefs de Cérès et Vesta, mission Dawn
+NASA/JPL-Caltech/UCLA/MPS/DLR/IDA et USGS Astrogeology
+Rééchantillonnage, adaptation du contraste et encodage de l'altitude.
+https://astrogeology.usgs.gov/search/map/ceres_dawn_fc_global_mosaic_400m
+https://astrogeology.usgs.gov/search/map/ceres_dawn_fc2_hamo_global_dtm_137m
+https://astrogeology.usgs.gov/search/map/vesta_dawn_fc_hamo_global_mosaic_60m
+https://astrogeology.usgs.gov/search/map/vesta_dawn_fc_hamo_global_dtm_93m
+
+DAMIT · Database of Asteroid Models from Inversion Techniques
+© Astronomical Institute, Charles University, Josef Ďurech et Vojtěch Sidorin
+https://damit.cuni.cz/ · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+Les modèles ont été normalisés en volume, orientés dans le repère du moteur
+et convertis en maillages binaires. Les teintes et les détails de surface sont simulés.
+Les références ci-dessous proviennent des notices associées à chaque modèle.
+
+(2) https://damit.cuni.cz/projects/damit/asteroid_models/view/4395
+  Marsset et al. (2020) · 2020natas...4..569m
+
+(10) https://damit.cuni.cz/projects/damit/asteroid_models/view/4392
+  Vernazza et al. (2020) · 2020natas...4..136v
+
+(704) https://damit.cuni.cz/projects/damit/asteroid_models/view/4393
+  Hanuš et al. (2020) · 2020a&a...633a..65h
+
+(52) https://damit.cuni.cz/projects/damit/asteroid_models/view/463
+  Hanuš et al. (2017) · 2017a&a...601a.114h
+  Merline et al. (2013) · 2013icar..225..794m
+
+(511) https://damit.cuni.cz/projects/damit/asteroid_models/view/5921
+  Vernazza et al. (2021) · 2021a&a...654a..56v
+
+(87) https://damit.cuni.cz/projects/damit/asteroid_models/view/719
+  Hanuš et al. (2017) · 2017a&a...601a.114h
+  Berthier et al. (2014) · 2014icar..239..118b
+
+(15) https://damit.cuni.cz/projects/damit/asteroid_models/view/5910
+  Vernazza et al. (2021) · 2021a&a...654a..56v
+
+(31) https://damit.cuni.cz/projects/damit/asteroid_models/view/4399
+  Yang et al. (2020) · 2020a&a...641a..80y
+
+(3) https://damit.cuni.cz/projects/damit/asteroid_models/view/786
+  Viikinkoski et al. (2015) · 2015a&a...581l...3v
+
+(16) https://damit.cuni.cz/projects/damit/asteroid_models/view/1806
+  Viikinkoski et al. (2018) · 2018a&a...619l...3v
+  Hanuš et al. (2017) · 2017a&a...601a.114h
+
+(24) https://damit.cuni.cz/projects/damit/asteroid_models/view/5916
+  Vernazza et al. (2021) · 2021a&a...654a..56v
+
+(7) https://damit.cuni.cz/projects/damit/asteroid_models/view/1854
+  Viikinkoski et al. (2017) · 2017a&a...607a.117v
+
+(6) https://damit.cuni.cz/projects/damit/asteroid_models/view/5925
+  Vernazza et al. (2021) · 2021a&a...654a..56v
+
+(130) https://damit.cuni.cz/projects/damit/asteroid_models/view/1856
+
+(22) https://damit.cuni.cz/projects/damit/asteroid_models/view/16282
+  Brož et al. (2023) · 2023a&a...676a..60b
+
+(216) https://damit.cuni.cz/projects/damit/asteroid_models/view/1826
+  Hanuš et al. (2017) · 2017a&a...601a.114h
+
+(21) https://damit.cuni.cz/projects/damit/asteroid_models/view/282
+  B. Carry et al. (2010) · 2010a&a...523a..94c

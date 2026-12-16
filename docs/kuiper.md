@@ -1,0 +1,23 @@
+# Pluton et les objets transneptuniens
+
+La vue **Ceinture de Kuiper** se tourne par glissement. Maj + glissement déplace le centre. La molette, le pincement et les boutons règlent le zoom. Survoler le nom d’un astre affiche son orbite. Cliquer sur son nom ou son disque ouvre son gros plan. Pour Pluton, la première sélection cadre le système Pluton–Charon. Toucher ensuite le disque de l’astre souhaité. Les commandes **Voir Pluton** et **Voir Charon** placent les deux astres dans le champ. La flèche de retour recadre la ceinture. Éris et Sedna peuvent sortir du cadre suivant la date et l’angle de vue. Les six objets restent accessibles dans le sélecteur.
+
+## Deux types de positions
+
+Les six objets nommés utilisent les vecteurs géométriques de [JPL Horizons](https://ssd-api.jpl.nasa.gov/doc/horizons.html), centre 500@10, écliptique J2000, en km. Le moteur interpole huit positions en temps TDB avec la même approximation UTC + 69,184 s que pour la ceinture principale. L’intervalle affichable va de janvier 2025 à décembre 2031.
+
+Pluton utilise le centre 999 échantillonné toutes les douze heures. Seul le tracé de son ellipse autour du Soleil emploie la vitesse du barycentre 9 pour limiter les variations dues à Charon. Les cinq autres objets sont échantillonnés tous les huit jours. Les numéros permanents sont 136199 (Éris), 136108 (Hauméa), 136472 (Makémaké), 50000 (Quaoar) et 90377 (Sedna).
+
+La bande bleue comporte 6 174 orbites issues du [catalogue SBDB du JPL](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html) dans cet export. Le filtre retient les objets de classe TNO ayant six éléments disponibles, un demi-grand axe entre 30 et 50 ua, une orbite elliptique et une inclinaison maximale de 90°. Il exclut les six cibles. Les éléments sont quantifiés sur 16 bits, ramenés au JD 2460676,5 et propagés par un modèle képlérien sans perturbations, à la minute de simulation. Le catalogue reflète les biais d’observation. La taille des points est illustrative. Les objets peuvent franchir les limites de la bande au cours de leur orbite. Voir aussi la [présentation de la ceinture par la NASA](https://science.nasa.gov/solar-system/kuiper-belt/facts/).
+
+## Aspects et incertitudes
+
+- Pluton utilise la [mosaïque couleur PIA11707](https://science.nasa.gov/photojournal/pluto-color-map/) de New Horizons, Ralph/MVIC, crédit NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute. Le méridien central est placé à 180° est. Les résolutions photographiques varient selon les régions. La marge noire au sud fournit un masque approximatif. Le mode scientifique y affiche des hachures. Le mode immersif y génère une surface et simule la brume. Rayon, pôle et rotation proviennent du [noyau NAIF PCK](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc).
+- Charon utilise la [carte PIA19866](https://science.nasa.gov/photojournal/global-map-of-plutos-moon-charon/) en niveaux de gris de New Horizons, LORRI, crédit NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute. Le méridien central fait face à Pluton. Les vecteurs de la cible 901 relativement à 999 sont échantillonnés toutes les douze heures et interpolés par le [moteur des lunes](lunes.md). Ils sont chargés à l’approche du système ou par sélection directe. Pour générer ses textures, placer le JPEG original dans `.work/charon.jpg` et exécuter `node scripts/pluto.mjs charon`.
+- Pour les cinq autres astres, les couleurs, les reliefs et les orientations de rotation sont illustratifs. Le mode scientifique désactive la reconstruction. Les tailles et périodes sont arrondies. Les demi-axes du modèle d’[Hauméa](https://iopscience.iop.org/article/10.3847/1538-4357/ab93bb) sont 1 161, 852 et 513 km. La rotation d’[Éris](https://www.ornl.gov/publication/synchronous-rotation-136199-eris-dysnomia-system) suit la période de Dysnomie. Les anneaux et satellites transneptuniens ne sont pas inclus.
+
+## Reproduction
+
+Exécuter `python scripts/kuiper.py` avec Python 3.10+ et requests. Les réponses brutes sont mises en cache sous `.work/asteroids`. Une nouvelle extraction du catalogue peut changer la population. Pour générer les trois niveaux WebP, télécharger le [JPEG original](https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia11/pia11707/PIA11707.jpg) dans `.work/pluto.jpg`, puis exécuter `node scripts/pluto.mjs`.
+
+`npm test` compare notamment deux positions à des requêtes Horizons indépendantes au JD 2461390,75 TDB. `npm run test:kuiper` contrôle dans Chromium le chargement à la demande, les noms des deux ceintures, le clic sur Charon, les sept gros plans, le mode scientifique, la vue mobile et le dézoom.

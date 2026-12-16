@@ -1,0 +1,28 @@
+{
+  "name": "orbites-solaires",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/vendor.mjs",
+    "dev": "node scripts/server.mjs",
+    "test:loading": "node tests/loading.mjs",
+    "test": "node --test tests/*.test.js",
+    "test:browser": "node tests/browser.mjs",
+    "test:asteroids": "node tests/asteroids.mjs",
+    "test:kuiper": "node tests/kuiper.mjs",
+    "test:moons": "node tests/moons.mjs",
+    "test:sky": "node tests/sky.mjs",
+    "test:etc": "node tests/etc.mjs",
+    "test:neighbours": "node tests/neighbours.mjs",
+    "test:zoom": "node tests/zoom.mjs",
+    "test:motion": "node tests/motion.mjs",
+    "test:system": "node tests/system.mjs"
+  },
+  "dependencies": {
+    "three": "0.186.0"
+  },
+  "devDependencies": {
+    "playwright": "1.64.0",
+    "sharp": "0.35.6"
+  }
+}

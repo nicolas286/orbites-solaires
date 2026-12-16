@@ -4,3 +4,7 @@ node_modules/
 .env.*
 .DS_Store
 *.log
+.work/
+__pycache__/
+public/vendor/
+test-results/

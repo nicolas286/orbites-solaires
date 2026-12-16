@@ -9,14 +9,12 @@
     <meta name="theme-color" content="#050b14" />
     <meta
       name="description"
-      content="Explore les huit planètes et vingt-deux lunes du Système solaire à l’échelle. Positions calculées à l’heure actuelle avec les éphémérides du JPL."
+      content="Explore en 3D les planètes, leurs lunes, les astéroïdes, Pluton et la ceinture de Kuiper. Positions calculées à l’heure actuelle avec les éphémérides du JPL."
     />
     <title>Orbites · Le Système solaire en direct</title>
     <link rel="icon" href="orbite.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="style.css" />
-    <script defer src="ephemerides.js"></script>
-    <script defer src="textures.js"></script>
-    <script defer src="carte.js"></script>
+    <script type="module" src="carte.js"></script>
   </head>
   <body>
     <main id="ecliptique-live">
@@ -24,17 +22,40 @@
         <h1><img src="orbite.svg" alt="" width="34" height="34" />Orbites</h1>
         <span class="subtitle">Atlas du Système solaire</span>
         <div class="tools">
+          <button type="button" class="help earth-link" data-f="earth" title="Explorer la Terre en 3D">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <ellipse cx="12" cy="12" rx="4" ry="9" />
+              <path d="M3 12h18" />
+            </svg>
+            Terre 3D
+          </button>
+          <button type="button" data-f="stars" class="help" aria-pressed="false"
+            title="Noms des étoiles" aria-label="Noms des étoiles">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 3c1.2 6 2 7 8 8-6 1-6.8 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v5m-2.5-2.5h5M19 16v5m-2.5-2.5h5"/>
+            </svg>
+            <span>Étoiles</span>
+          </button>
+          <button type="button" data-f="settings" aria-label="Réglages 3D"
+            title="Réglages 3D" aria-haspopup="dialog" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7h3m5 0h10M3 17h10m5 0h3"/>
+              <circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>
+            </svg>
+          </button>
           <button
             type="button"
             class="help"
             data-f="about"
+            aria-label="Guide"
             aria-haspopup="dialog"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M12 16v-5m0-3v.2" />
             </svg>
-            Guide
+            <span>Guide</span>
           </button>
           <button
             type="button"
@@ -54,8 +75,18 @@
           width="740"
           height="500"
           role="img"
-          aria-label="Soleil, huit planètes et vingt-deux lunes. Choisis un astre pour t’en approcher. Les petits astres sont agrandis sauf en mode Tailles réelles."
+          aria-label="Soleil, huit planètes, quarante-cinq lunes, vingt corps de la ceinture principale et six objets transneptuniens dont Pluton. Choisis un astre pour t’en approcher. Les petits astres sont agrandis sauf en mode Tailles réelles."
         ></canvas>
+        <canvas data-f="space" aria-hidden="true" hidden></canvas>
+        <canvas data-f="hud" aria-hidden="true"></canvas>
+        <div data-f="belt-tools" role="group" aria-label="Ceinture principale" hidden>
+          <button type="button" data-f="resonances" aria-pressed="false">Résonances</button>
+          <button type="button" data-f="science" aria-pressed="false">Scientifique</button>
+          <button type="button" data-f="travel">Traverser</button>
+        </div>
+        <div data-f="source" hidden></div>
+        <div data-f="notice" role="status" hidden></div>
+        <button type="button" data-f="retry-render" hidden>Réessayer la 3D</button>
         <div data-f="boot" class="solar-loading" role="status">
           Calcul des positions…
         </div>
@@ -135,6 +166,38 @@
         <div data-f="read" class="sr-only" aria-live="polite"></div>
       </nav>
     </main>
+    <dialog id="settings" aria-labelledby="titre-rendu">
+      <div class="guide-head">
+        <h2 id="titre-rendu">Rendu de la Terre</h2>
+        <form method="dialog">
+          <button type="submit" aria-label="Fermer les réglages" autofocus>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+          </button>
+        </form>
+      </div>
+      <div id="landmarks" hidden></div>
+      <label>Qualité
+        <select name="quality">
+          <option value="auto">Automatique</option>
+          <option value="low">Économie · 2K</option>
+          <option value="high">Haute · jusqu’à 8K</option>
+        </select>
+      </label>
+      <label>Atmosphère<input type="checkbox" name="atmosphere" checked /></label>
+      <label>Surface<select name="mode">
+        <option value="immersive">Immersif</option>
+        <option value="science">Scientifique</option>
+      </select></label>
+      <label>Tempêtes de poussière<input type="checkbox" name="storms" /></label>
+      <label>Panaches simulés<input type="checkbox" name="jets" checked /></label>
+      <label>Couleurs accentuées<input type="checkbox" name="enhanced" /></label>
+      <label>Nuages et ombres<input type="checkbox" name="clouds" checked /></label>
+      <label>Lumières des villes<input type="checkbox" name="cities" checked /></label>
+      <label>Éclairage pédagogique<input type="checkbox" name="fillLight" /></label>
+      <p>Sur Vénus et Titan, désactive l’atmosphère pour voir le radar.
+        Le mode scientifique signale les lacunes connues et désactive la reconstruction.
+        Les cartes restent destinées à la visualisation. L’éclairage pédagogique éclaircit la nuit.</p>
+    </dialog>
     <dialog id="guide" aria-labelledby="titre-guide">
       <div class="guide-head">
         <h2 id="titre-guide">Explorer les orbites</h2>
@@ -152,6 +215,15 @@
       <p>
         Touche une planète ou son nom pour découvrir ses lunes. Touche-la à
         nouveau pour un gros plan. La flèche te ramène à la vue précédente.
+      </p>
+      <p>
+        <strong>Terre 3D</strong> ouvre directement la Terre. En gros plan, chaque astre
+        dispose de ses propres réglages. Glisse pour en
+        faire le tour, pince ou utilise la molette pour approcher la surface.
+        Le bouton de réglage en haut ajuste les nuages, les lumières et la qualité.
+        Touche un autre astre visible ou son nom pour le rejoindre directement.
+        Depuis une lune, le bouton « Voir » dans les réglages cadre sa planète à ses côtés.
+        <strong>À plat</strong> rétablit la projection orthographique.
       </p>
       <p>
         Glisse le doigt pour te déplacer. Pour zoomer, écarte deux doigts ou
@@ -176,7 +248,47 @@
         de quelques pixels. Sur la vue générale, les noms des quatre planètes
         internes sont regroupés sous le Soleil.
       </p>
+      <h3>Repères dans le ciel</h3>
+      <p>Le bouton Étoiles affiche les noms de 50 étoiles remarquables lorsqu’elles sont
+        dans le champ et dégagées. Le ciel suit l’orientation de la caméra. Sur la carte,
+        le zoom change l’échelle des orbites et conserve le champ angulaire du ciel.</p>
+      <p>Positions et magnitudes issues du catalogue <a href="https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=I/239/hip_main">Hipparcos</a>
+        (ESA 1997, CDS/VizieR). Voie lactée adaptée de <a href="https://svs.gsfc.nasa.gov/4851/">Deep Star Maps 2020</a>,
+        NASA/Goddard Scientific Visualization Studio, Ernie Wright et ESA/Gaia/DPAC.
+        Couleurs et luminosité adaptées à l’écran.</p>
+      <h3>Ceinture d’astéroïdes</h3>
+      <p>Choisis la ceinture dans le menu des astres. Fais glisser pour tourner la vue,
+        zoome sur la bande pour voir les astéroïdes nommés. Les points jaunes apparaissent
+        avant les lunes. Survole un repère pour tracer son orbite et touche
+        son nom pour l’explorer.
+        Les pointillés indiquent les demi-grands axes des résonances avec Jupiter.
+        Les lacunes de Kirkwood ne sont pas des couloirs vides dans l’espace.</p>
+      <p>En mode immersif, zoome fortement sur la bande d’astéroïdes ou choisis « Traverser »
+        pour parcourir un champ de roches simulées à densité fortement exagérée.
+        Le zoom sur les planètes internes reste sur la carte.</p>
+      <p>Dans les réglages de Saturne, Uranus ou Neptune, choisis « Survol des anneaux ».
+        Les fragments et les concentrations de poussière dans l’anneau Adams sont
+        illustratifs. Le mode scientifique désactive ces détails.</p>
+      <label><input type="checkbox" data-f="belt-visible" checked /> Afficher la ceinture sur la carte générale</label>
+      <h3>Au-delà de Neptune</h3>
+      <p>Sur la carte générale, touche « Ceinture d’astéroïdes » ou « Ceinture de Kuiper »
+        pour ouvrir la vue correspondante. Tu peux aussi dézoomer depuis le Système solaire.
+        Dans la vue dédiée, fais glisser pour tourner. Les points bleus représentent un échantillon
+        d’orbites du catalogue JPL. Les six astres nommés sont sélectionnables.
+        L’orbite de Pluton reste tracée jusqu’au survol d’un autre de ces astres.
+        Dézoome pour retrouver Éris et Sedna au-delà de la ceinture.</p>
+      <p>Choisis Pluton pour cadrer le système Pluton–Charon, puis touche l’un des deux astres.
+        Le bouton « Voir » dans ses réglages place l’autre astre dans le champ.</p>
+      <p>Les cartes de <a href="https://science.nasa.gov/photojournal/pluto-color-map/">Pluton</a>
+        et de <a href="https://science.nasa.gov/photojournal/global-map-of-plutos-moon-charon/">Charon</a>
+        proviennent de New Horizons (NASA, Johns Hopkins APL et SwRI). Le mode scientifique indique les lacunes au sud.
+        Les cinq autres surfaces sont simulées en mode immersif.</p>
       <h3>Données et crédits</h3>
+      <p>Ceinture principale · JPL Horizons et Small-Body Database. Cérès et Vesta ·
+        Dawn (NASA, DLR, MPS et USGS). Formes adaptées de
+        <a href="https://damit.cuni.cz/">DAMIT</a> © Astronomical Institute, Charles University,
+        Josef Ďurech et Vojtěch Sidorin, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        <a href="./assets/asteroids/credits.txt">Modèles et références</a>.</p>
       <p>
         Positions géométriques interpolées à partir des éphémérides
         <a
@@ -186,7 +298,10 @@
           >JPL Horizons</a
         >
         de 2025 à 2031. Les orbites représentent des ellipses instantanées. Les
-        surfaces et leur rotation sont illustratives.
+        surfaces sont illustratives. En 3D, la Terre tourne selon l’heure
+        sidérale moyenne. Les nuages sont animés, sans données météo en direct.
+        En perspective, l’échelle donne la distance horizontale approximative
+        au centre de l’image. À basse altitude, la caméra s’incline vers l’horizon.
       </p>
       <p>
         Textures redimensionnées et adaptées de
@@ -200,14 +315,28 @@
           href="https://creativecommons.org/licenses/by/4.0/"
           target="_blank"
           rel="noopener noreferrer"
-          >CC BY 4.0</a
-        >), NASA, JPL et USGS. Certaines cartes de satellites proviennent de
+        >CC BY 4.0</a
+        >), NASA, JPL et USGS. Relief terrestre issu de
+        <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/"
+          target="_blank" rel="noopener noreferrer">Blue Marble, NASA Earth Observatory</a>.
+        Lune issue du <a href="https://svs.gsfc.nasa.gov/4720/" target="_blank" rel="noopener noreferrer">CGI Moon Kit</a>
+        (NASA’s Scientific Visualization Studio, NASA/GSFC, Arizona State University, MIT).
+        Relief martien MOLA, NASA PDS.
+        Mosaïques et formes issues des missions MESSENGER, Magellan, Viking,
+        Galileo, Voyager, Cassini et Mars Express. Courtesy NASA/JPL-Caltech.
+        U.S. Geological Survey, LPI, ESA et NAIF. Certaines cartes de l’atlas proviennent de
         <a
           href="https://github.com/Sanghel/solar-system-3d"
           target="_blank"
           rel="noopener noreferrer"
           >Sanghel</a
         >.
+      </p>
+      <p>
+        Le mode Scientifique hachure les lacunes identifiables dans les cartes.
+        Le mode Immersif les complète par synthèse. Les panaches, les tempêtes,
+        les particules des anneaux et la surface de Néréide sont simulés.
+        Pour voir les cartes radar de Vénus et Titan, désactive l’atmosphère.
       </p>
     </dialog>
   </body>
