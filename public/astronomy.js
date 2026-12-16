@@ -2,6 +2,7 @@
 import { PI, TAU, RAD, AU, DAY, clamp, mix, dot, len, plus, minus, mul, unit, cross, zero } from "./vectors.js";
 import { asteroids } from "./asteroids/catalogue.js";
 import { transNeptunians } from "./kuiper/catalogue.js";
+import { comets } from "./comets.js";
 import { readVectors, solveVectors } from "./asteroids/ephemeris.js";
 
 import { additions } from "./moons/catalogue.js";
@@ -57,7 +58,7 @@ const major = catalogue.map(([id, name, r, color, rot]) => ({
   xyz: zero,
   rel: zero,
 }));
-const bodies = [...major, ...additions, ...asteroids, ...transNeptunians];
+const bodies = [...major, ...additions, ...asteroids, ...transNeptunians, ...comets];
 const byId = Object.fromEntries(bodies.map((b) => [b.id, b])),
   sun = byId[10];
 for (let b of bodies) b.sats = bodies.filter((k) => k.parent === b.id);
@@ -69,10 +70,11 @@ const planets = bodies.filter((b) => b.kind === "planet"),
 const available = new Set();
 const pending = new Map();
 const activeBodies = [sun];
-const groupOf = b => b.asteroid ? "belt" : b.tno ? "kuiper" : b.parent;
+const groupOf = b => b.comet ? "comets" : b.asteroid ? "belt" : b.tno ? "kuiper" : b.parent;
 const vectorGroups = new Map([
   ["belt", { path: "asteroids/vectors.bin", bodies: asteroids }],
   ["kuiper", { path: "kuiper/vectors.bin", bodies: transNeptunians }],
+  ["comets", { path: "comets/vectors.bin", bodies: comets }],
 ]);
 
 // The catalogue can contain an absent vector (new moons) or a zero

@@ -166,6 +166,7 @@ canvas.selectable:not(.dragging) {
   text-shadow: 0 1px 5px #000;
   pointer-events: none;
 }
+[data-f="outer-tools"],
 [data-f="belt-tools"] {
   position: absolute;
   top: 10px;
@@ -173,6 +174,7 @@ canvas.selectable:not(.dragging) {
   display: flex;
   gap: 5px;
 }
+[data-f="outer-tools"] button,
 [data-f="belt-tools"] button {
   background-color: #0c1928eb;
   border: 1px solid #2c4055;
@@ -181,11 +183,14 @@ canvas.selectable:not(.dragging) {
   padding: 0 11px;
   min-height: 36px;
 }
+[data-f="outer-route"],
 [data-f="belt-tools"] button:is([aria-pressed=true], :hover), [data-f="travel"] {
   color: var(--aqua);
   border-color: #417b79;
 }
 @media (max-width: 760px) {
+  [data-f="outer-tools"] { top: 39px; right: 10px; }
+  [data-f="outer-tools"] button { font-size: 12px; padding: 0 8px; }
   [data-f="belt-tools"] { top: 41px; right: 6px; left: 6px; justify-content: center; }
   [data-f="belt-tools"] button { font-size: 12px; padding: 0 7px; }
 }
@@ -221,12 +226,13 @@ canvas.selectable:not(.dragging) {
   border-color: #28444f;
   background: #10232e;
 }
-.tools [data-f="stars"][aria-pressed="true"] {
+.tools [aria-pressed="true"] {
   color: var(--aqua);
   background: #10232e;
   border-color: #37645f;
 }
-@media (max-width: 390px) {
+.tools button:disabled { opacity: .44; cursor: default; }
+@media (max-width: 440px) {
   header .tools button:has(svg) { width: 36px; padding: 0; }
   header .tools .earth-link:has(svg) { width: 68px; font-size: 13px; }
 }
@@ -256,11 +262,18 @@ canvas.selectable:not(.dragging) {
 #settings p { font-size: 13px; }
 #landmarks { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; }
 #landmarks button { color:var(--aqua); background:#10232e; border-color:#28444f; font-size:14px; }
-@media (max-width: 520px) {
+@media (max-width: 680px) {
   .tools .help span, .earth-link svg { display: none; }
   .tools .help { padding: 0 8px; }
   .tools { gap: 1px; }
   header { gap: 4px; }
+}
+@media (max-width: 379px) {
+  header .tools .earth-link:has(svg) { width: 36px; font-size: 0; gap: 0; }
+  .earth-link svg { display: block; }
+}
+@media (max-width: 930px) {
+  .subtitle { display: none; }
 }
 .solar-loading,
 noscript {

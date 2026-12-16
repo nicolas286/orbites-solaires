@@ -1,4 +1,4 @@
-import { osculatingOrbit, DAY } from "../vectors.js";
+import { osculatingOrbit, DAY, unit, cross } from "../vectors.js";
 
 const epoch = Date.UTC(2024, 11, 1);
 const spanDays = (Date.UTC(2032, 1, 1) - epoch) / DAY;
@@ -43,6 +43,6 @@ export function solveVectors(ms, bodies) {
     // velocity for Pluto). Never extrapolate positions from these columns.
     const r = state.slice(0, 3), velocity = state.slice(3);
     b.xyz = b.rel = r;
-    b.orbit = osculatingOrbit(r,velocity,mu);
+    b.orbit = b.traceOnly ? { N: unit(cross(r, velocity)) } : osculatingOrbit(r,velocity,mu);
   }
 }

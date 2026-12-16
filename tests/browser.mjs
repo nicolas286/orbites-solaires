@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { serve } from "./server.mjs";
+import { bodies } from "../public/astronomy.js";
 
 const dir = "test-results";
 await mkdir(dir, { recursive: true });
@@ -52,7 +53,8 @@ async function open(mobile, fallback = false) {
   }, fallback);
   await page.goto(address);
   await page.waitForSelector(field("boot"), { state: "hidden" });
-  assert.equal(await page.locator(field("body") + " option").count(), 76);
+  const options = await page.locator(field("body") + " option").evaluateAll(items => items.map(o => o.value));
+  assert.deepEqual(options.sort(), ["all", "inner", "belt", "kuiper", "oort", "comets", ...bodies.map(b => String(b.id))].sort());
   assert.ok(!requests.some((r) => /assets\/earth|vendor\/three/.test(r)));
   return { page, requests };
 }
@@ -181,6 +183,11 @@ try {
   for (let i = 0; i < 4; i++) await p.click(field("more"));
   await p.waitForTimeout(850);
   await snap(p, "limite");
+  await p.evaluate(() => { window.draws = []; });
+  await p.waitForTimeout(1000);
+  const nearFrames = await p.evaluate(() => window.draws.length);
+  console.log("Terre en direct à proximité de la surface", nearFrames, "images/s");
+  assert.ok(nearFrames >= 4, "Rotation en direct au zoom maximal");
   await p.click(field("flat"));
   await p.waitForTimeout(1300);
   await snap(p, "dessus");

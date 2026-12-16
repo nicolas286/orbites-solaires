@@ -1,4 +1,4 @@
-import { clamp, cross, unit, plus, mul, minus, len, dot, RAD } from "../astronomy.js";
+import { clamp, cross, unit, plus, mul, minus, len, dot, RAD, DAY } from "../astronomy.js";
 import { radius, sunDirection } from "./orientation.js";
 import { basis, config, pole } from "../system/profiles.js";
 
@@ -9,6 +9,17 @@ export const focal = (height) => height / (2 * Math.tan(halfFov));
 // The same radius in CSS pixels links the atlas and the close-up continuously.
 export function distanceInRadii(height, pixels) {
   return Math.hypot(1, focal(height) / pixels);
+}
+
+// Bound equatorial motion at the viewing centre to about a quarter CSS
+// pixel between direct-mode updates. Distant views need only the UTC tick.
+export function surfaceDelay(body, height, scale, atmosphere) {
+  const p = config(body);
+  const rotation = p.spin?.[3] ?? 360 / (p.tumble || body.rot || body.period || Infinity);
+  const rate = body.id === 299 && atmosphere ? 90 : Math.abs(rotation);
+  const { range } = approach(distanceInRadii(height, scale * p.radius));
+  const pixelsPerMs = focal(height) * rate * RAD / (DAY * range);
+  return Math.max(1000 / 30, .25 / pixelsPerMs);
 }
 
 export function maxScale(height, profile = { radius, clearance: 60 / radius }) {
@@ -34,7 +45,7 @@ export function entryPose(body) {
   const rings = config(body).rings;
   const side = axis.reduce((s, n, i) => s + n * light[i], 0);
   const tilt = rings ? (side < 0 ? -0.24 : 0.24) : 0.25;
-  const fwd = unit(
+  const fwd = body.comet ? unit(plus(plus(mul(light,.32),mul(east,.84)),mul(axis,.67))) : unit(
     plus(plus(mul(light, rings ? 0.78 : 0.53), mul(east, rings ? 0.62 : 0.85)), mul(axis, tilt)),
   );
   const right = unit(cross(axis, fwd));

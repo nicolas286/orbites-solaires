@@ -63,7 +63,7 @@ export class Earth {
     this.halo = layer(halo, outer, { ...clear, side: BackSide }, { OUTER: outer });
   }
 
-  update(earth, ms, camera, settings, segments) {
+  update(earth, { ms }, camera, settings, segments) {
     updateLight(this.uniforms, earth);
     updateSphere(this, segments);
     this.group.quaternion.setFromRotationMatrix(basisMatrix(earthBasis(ms)));

@@ -10,12 +10,15 @@
     "test:browser": "node tests/browser.mjs",
     "test:asteroids": "node tests/asteroids.mjs",
     "test:kuiper": "node tests/kuiper.mjs",
+    "test:oort": "node tests/oort.mjs",
     "test:moons": "node tests/moons.mjs",
     "test:sky": "node tests/sky.mjs",
     "test:etc": "node tests/etc.mjs",
     "test:neighbours": "node tests/neighbours.mjs",
     "test:zoom": "node tests/zoom.mjs",
     "test:motion": "node tests/motion.mjs",
+    "test:rotation": "node tests/rotation.mjs",
+    "test:solar": "node tests/solar.mjs",
     "test:system": "node tests/system.mjs"
   },
   "dependencies": {

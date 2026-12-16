@@ -5,6 +5,7 @@ import {
   Points,
   ShaderMaterial,
 } from "../vendor/three.module.js";
+import { shadowGLSL } from "./eclipses.js";
 
 export function jets(profile, uniforms) {
   const geo = new BufferGeometry(),
@@ -16,12 +17,13 @@ export function jets(profile, uniforms) {
   const mat = new ShaderMaterial({
     uniforms,
     defines: { BODY: profile.id },
-    vertexShader: `
-      uniform float time;
+    vertexShader: shadowGLSL + `
+      uniform vec3 localSun;
+      uniform float jetPhase;
       varying float opacity;
       void main(){
         float id=floor(position.y*6.);
-        float age=fract(position.x+time*.28);
+        float age=fract(position.x+jetPhase);
         float a=position.z*6.28318;
         #if BODY == 501
           float lat=.57*sin(id*6.92),lift=.13;
@@ -43,7 +45,11 @@ export function jets(profile, uniforms) {
         #endif
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
         gl_PointSize=1.65;
-        opacity=.19*(1.-age);
+        // The vent turns with its moon. Fade across the terminator and
+        // evaluate the same planetary penumbra as the surface, per particle.
+        float day=smoothstep(0.,.20,min(dot(axis,localSun),dot(normalize(p),localSun)));
+        float light=day>0. ? day*eclipse((modelMatrix*vec4(p,1.)).xyz) : 0.;
+        opacity=.19*(1.-age)*light;
       }`,
     fragmentShader: `varying float opacity;
       void main(){

@@ -18,7 +18,8 @@ import { airRadius } from "./atmosphere.js";
 import { photosphere, corona, prominences } from "./star.js";
 import { Rings } from "./rings.js";
 import { jets } from "./jets.js";
-import { updateLight } from "./eclipses.js";
+import { cometActivity } from "./comet.js";
+import { totalEclipse, updateLight } from "./eclipses.js";
 import { updateSphere } from "./geometry.js";
 
 export function lightUniforms() {
@@ -99,6 +100,10 @@ export class Body {
       return mesh;
     };
     layer(star ? photosphere : surface, 1);
+    if (p.family === "comet" && !secondary) {
+      this.activity = cometActivity(p.id, economy);
+      this.group.add(this.activity);
+    }
     const clear = { transparent: true, depthWrite: false };
     if (giant || p.radar) this.weather = layer(shell, p.id === 606 ? 1.009 : 1.003, clear);
     if (p.atmosphere) {
@@ -118,12 +123,13 @@ export class Body {
       if (!secondary) this.rings.prepare(this.group, economy);
     }
     if (p.jets) {
+      this.uniforms.jetPhase = { value: 0 };
       this.plumes = jets(p, this.uniforms);
       this.group.add(this.plumes);
     }
   }
 
-  update(b, ms, camera, settings, segments) {
+  update(b, { ms, effectSeconds }, camera, settings, segments) {
     const p = this.profile,
       u = this.uniforms;
     updateSphere(this, segments);
@@ -131,22 +137,32 @@ export class Body {
     const inverse = this.group.quaternion.clone().invert();
     const frame = u.bodyFrame.value;
     u.observer.value.copy(camera.position).sub(frame).multiplyScalar(frame.w).applyQuaternion(inverse);
-    updateLight(u, b);
+    const occluders = updateLight(u, b);
+    this.eclipsed = b.moon && totalEclipse(b, occluders);
     u.sunlight.value.copy(u.toSun.value).transformDirection(camera.matrixWorldInverse);
     u.localSun.value.copy(u.toSun.value).normalize().applyQuaternion(inverse);
     u.compressedMap.value = !!u.albedo.value?.isCompressedTexture;
     const scientific = p.id !== 10 && settings.mode === "science";
     u.scientific.value = scientific;
+    if (this.activity) {
+      this.activity.visible = !scientific && !settings.literal;
+      if (this.activity.visible)
+        this.activity.update(u.localSun.value, inverse, b.orbit.N, effectSeconds);
+    }
     u.atmosphere.value = !!p.atmosphere && settings.atmosphere;
     u.fillLight.value = settings.fillLight;
     u.storms.value = settings.storms;
     u.enhanced.value = settings.enhanced;
-    // Keep shader time small even at calendar-scale acceleration.
-    u.time.value =
-      p.id === 299 ? ((ms - j2000) / (4 * 86400000)) % 1 : ((ms - j2000) * 0.00012) % (Math.PI * 2000);
+    // Venus has a physical four-day cloud period. Other shader frequencies
+    // are in hundredths of a radian, so 100 turns wrap without a jump.
+    u.time.value = p.id === 299 ? ((ms - j2000) / (4 * 86400000)) % 1
+      : (effectSeconds * .12) % (Math.PI * 200);
     if (this.halo) this.halo.visible = p.id === 10 || settings.atmosphere;
     if (this.weather) this.weather.visible = settings.atmosphere && !scientific;
-    if (this.plumes) this.plumes.visible = !scientific && settings.jets;
+    if (this.plumes) {
+      u.jetPhase.value = (effectSeconds * .12 * .28) % 1;
+      this.plumes.visible = !scientific && settings.jets;
+    }
     if (this.flares) {
       this.flares.visible = !scientific;
       this.flares.children.forEach((f, i) => f.scale.setScalar(1 + 0.008 * Math.sin(u.time.value + i)));

@@ -22,13 +22,20 @@
         <h1><img src="orbite.svg" alt="" width="34" height="34" />Orbites</h1>
         <span class="subtitle">Atlas du Système solaire</span>
         <div class="tools">
-          <button type="button" class="help earth-link" data-f="earth" title="Explorer la Terre en 3D">
+          <button type="button" class="help earth-link" data-f="earth" title="Explorer la Terre en 3D" aria-label="Terre 3D">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <ellipse cx="12" cy="12" rx="4" ry="9" />
               <path d="M3 12h18" />
             </svg>
             Terre 3D
+          </button>
+          <button type="button" data-f="names" class="help" aria-pressed="true"
+            title="Masquer les noms" aria-label="Noms sur la carte et en 3D">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 5h12l6 7-6 7H3zM6.5 15l2.5-6 2.5 6M7.5 13h3"/>
+            </svg>
+            <span>Noms</span>
           </button>
           <button type="button" data-f="stars" class="help" aria-pressed="false"
             title="Noms des étoiles" aria-label="Noms des étoiles">
@@ -75,10 +82,14 @@
           width="740"
           height="500"
           role="img"
-          aria-label="Soleil, huit planètes, quarante-cinq lunes, vingt corps de la ceinture principale et six objets transneptuniens dont Pluton. Choisis un astre pour t’en approcher. Les petits astres sont agrandis sauf en mode Tailles réelles."
+          aria-label="Soleil, huit planètes, quarante-cinq lunes, vingt corps de la ceinture principale, six objets transneptuniens dont Pluton, trois comètes et une simulation du nuage d’Oort. Choisis un astre pour t’en approcher. Les petits astres sont agrandis sauf en mode Tailles réelles."
         ></canvas>
         <canvas data-f="space" aria-hidden="true" hidden></canvas>
         <canvas data-f="hud" aria-hidden="true"></canvas>
+        <div data-f="outer-tools" role="group" aria-label="Système solaire externe" hidden>
+          <button type="button" data-f="comet-route">Comètes</button>
+          <button type="button" data-f="outer-route">Nuage d’Oort ↗</button>
+        </div>
         <div data-f="belt-tools" role="group" aria-label="Ceinture principale" hidden>
           <button type="button" data-f="resonances" aria-pressed="false">Résonances</button>
           <button type="button" data-f="science" aria-pressed="false">Scientifique</button>
@@ -184,6 +195,7 @@
         </select>
       </label>
       <label>Atmosphère<input type="checkbox" name="atmosphere" checked /></label>
+      <label>Éblouissement solaire<input type="checkbox" name="solarGlare" checked /></label>
       <label>Surface<select name="mode">
         <option value="immersive">Immersif</option>
         <option value="science">Scientifique</option>
@@ -249,6 +261,8 @@
         internes sont regroupés sous le Soleil.
       </p>
       <h3>Repères dans le ciel</h3>
+      <p>Le bouton <strong>Noms</strong> masque ou rétablit les étiquettes sur la carte
+        et en 3D. Les astres restent cliquables et le réglage des étoiles est conservé.</p>
       <p>Le bouton Étoiles affiche les noms de 50 étoiles remarquables lorsqu’elles sont
         dans le champ et dégagées. Le ciel suit l’orientation de la caméra. Sur la carte,
         le zoom change l’échelle des orbites et conserve le champ angulaire du ciel.</p>
@@ -283,6 +297,25 @@
         et de <a href="https://science.nasa.gov/photojournal/global-map-of-plutos-moon-charon/">Charon</a>
         proviennent de New Horizons (NASA, Johns Hopkins APL et SwRI). Le mode scientifique indique les lacunes au sud.
         Les cinq autres surfaces sont simulées en mode immersif.</p>
+      <h3>Nuage d’Oort</h3>
+      <p>Choisis « Nuage d’Oort » ou dézoome à nouveau après l’arrêt sur Kuiper.
+        Fais glisser pour tourner autour du nuage. Zoome pour explorer sa partie interne.
+        La flèche de retour ramène à Kuiper, le repère central au Système solaire.</p>
+      <p>Ce réservoir de comètes est hypothétique. Selon les
+        <a href="https://science.nasa.gov/solar-system/oort-cloud/facts/">estimations de la NASA</a>,
+        son bord interne se situerait entre 2 000 et 5 000 ua, son bord externe entre 10 000 et 100 000 ua.
+        Les points illustrent ce volume à échelle linéaire. Leur position, leur taille et leur
+        densité sont simulées. Les distances se mesurent depuis le Soleil.</p>
+      <h3>Comètes</h3>
+      <p>Depuis le nuage d’Oort ou la ceinture de Kuiper, touche « Comètes ».
+        Sur cette carte plus rapprochée, sélectionne Halley, Hale-Bopp ou Bernardinelli–Bernstein
+        pour faire tourner la caméra autour de son noyau. Les positions viennent de JPL Horizons.
+        L’ellipse de Halley représente son orbite actuelle, les deux autres tracés
+        montrent leur parcours de 2025 à 2031.</p>
+      <p>La chevelure et les queues sont des illustrations amplifiées à ces distances.
+        La queue bleue suit la direction opposée au Soleil, la poussière forme un éventail courbe.
+        Le mode scientifique et « Tailles réelles » les masquent. Le relief et la rotation
+        des noyaux restent approximatifs. <a href="https://science.nasa.gov/solar-system/comets/facts/">En savoir plus sur les comètes (NASA)</a>.</p>
       <h3>Données et crédits</h3>
       <p>Ceinture principale · JPL Horizons et Small-Body Database. Cérès et Vesta ·
         Dawn (NASA, DLR, MPS et USGS). Formes adaptées de

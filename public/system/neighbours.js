@@ -82,7 +82,7 @@ export class Neighbours {
     return item.model;
   }
 
-  prepare(body, centre, radius, diameter, camera, ms, settings, tier) {
+  prepare(body, centre, radius, diameter, camera, clock, settings, tier) {
     const item = this.entry(body);
     const p = config(body);
     item.root.visible = true;
@@ -101,12 +101,12 @@ export class Neighbours {
     } else {
       model.uniforms.bodyFrame.value.set(centre.x, centre.y, centre.z, 1 / radius);
       const segments = diameter < 30 ? 32 : diameter < 96 ? 64 : diameter < 300 ? 96 : 160;
-      model.update(body, ms, camera, settings, segments);
+      model.update(body, clock, camera, settings, segments);
     }
     return item;
   }
 
-  update(target, camera, focal, ms, settings, tier, scale) {
+  update(target, camera, focal, clock, settings, tier, scale) {
     this.begin();
     const distanceToTarget = camera.position.length();
     const inverseRadius = 1 / visualRadius(target);
@@ -123,7 +123,8 @@ export class Neighbours {
       const distance = offset.length();
       const extent = p.rings?.[1] ?? Math.max(...p.shape, p.extent || 1, p.jets || b === sun ? 1.5 : 1.04, airRadius(b.id));
       const diameter = (2 * focal * scale * r) / distance;
-      if (distance <= r || diameter * extent < 0.75) continue;
+      // Keep the solar direction even when the disc is smaller than a pixel.
+      if (distance <= r || (b !== sun && diameter * extent < 0.75)) continue;
       // The near ansa of a ring can be much closer than the planet centre.
       // Keep that edge behind the tracked moon when compressing the depth.
       const factor = depthScale(distance - r * extent, distanceToTarget);
@@ -132,7 +133,7 @@ export class Neighbours {
       this.sphere.radius = radius * extent;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
 
-      this.prepare(b, offset, radius, diameter, camera, ms, settings, tier);
+      this.prepare(b, offset, radius, diameter, camera, clock, settings, tier);
       visible++;
     }
     this.end(visible);

@@ -92,7 +92,37 @@ export const limb = /* glsl */ `
     float edge = 1. - smoothstep(.74,1.,h / (OUTER-1.));
     float path = smoothstep(0.,.16,span);
     vec3 sampleAt = world + (mat3(transpose(viewMatrix)) * v) * (distanceToPeak / metric);
-    vec3 color = airLight(day,phase,low,high) * eclipse(sampleAt);
+    vec3 color = airLight(day,phase,low,high);
+    if (!isOrthographic && phase > .96) {
+      // Forward scattering near sunrise. Measure the angular separation
+      // along and across the actual tangent, even inside the outer shell.
+      vec3 center = normalize(mat3(viewMatrix) * (bodyFrame.xyz - cameraPosition));
+      float radius = length(cross(center,v));
+      vec3 delta = v + sunlight;
+      float along = dot(delta,cross(n,v)) / max(.012,radius);
+      float above = dot(delta,n);
+      float width = .005 + .053 * radius;
+      float separation = above / width;
+      float arc = exp(-8. * along*along - separation*separation);
+      arc *= smoothstep(.96,.995,phase) * smoothstep(.012,.065,radius);
+      // A low, dense strip and a longer, cooler upper fringe. The last
+      // light in the upper layers persists after the direct disc sets.
+      #if BODY == 399
+        vec3 lowerTint = vec3(1.,.145,.009);
+        vec3 upperTint = vec3(.22,.54,1.);
+      #elif BODY == 499
+        vec3 lowerTint = vec3(.25,.55,1.);
+        vec3 upperTint = vec3(1.,.41,.15);
+      #else
+        vec3 lowerTint = haze;
+        vec3 upperTint = mix(haze,vec3(.42,.64,1.),.36);
+      #endif
+      float dense = smoothstep(.08,.58,high);
+      color *= 1. - arc * dense * .88;
+      color += arc * (lowerTint * 7. * high + upperTint * 1.25 * (1.-dense));
+      alpha += (1.-alpha) * arc * .78;
+    }
+    color *= eclipse(sampleAt);
     return vec4(color, alpha * edge * path);
   }
 `;

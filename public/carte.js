@@ -1,13 +1,16 @@
 import { PI, TAU, RAD, AU, DAY, start, stop, clamp, mix, dot, len, plus, minus, mul, unit, cross, zero, activeBodies, available, groupOf, byId, sun, planets, readOrbits, solve } from "./astronomy.js";
 import { DetailGroups, detailScale } from "./detail.js";
 import { SimulationClock } from "./clock.js";
-import { OrbitMotion, entryPose, sitePose, companionPose, maxScale, distanceInRadii, approach, focal, turn } from "./earth/camera.js";
+import { OrbitMotion, entryPose, sitePose, companionPose, maxScale, distanceInRadii, approach, focal, turn, surfaceDelay } from "./earth/camera.js";
 import { interpolatePose } from "./camera.js";
 import { config, visualRadius, projectedExtent, skyExtent, discPadding } from "./system/profiles.js";
 import { SystemView } from "./system/view.js";
+import { drawSolarOptics, solarExposure } from "./system/solar-optics.js";
 import { asteroids } from "./asteroids/catalogue.js";
 import { BeltOverview, beltScale } from "./asteroids/distribution.js";
 import { transNeptunians } from "./kuiper/catalogue.js";
+import { OortCloud, oortScale, innerAU, outerAU } from "./oort.js";
+import { comets, drawCometArc, drawCometSymbol } from "./comets.js";
 import { BeltNavigation, pointsAtBelt } from "./asteroids/navigation.js";
 import { AtlasSky } from "./sky/atlas.js";
 import { cameraFrame, skyFrame, loadSky } from "./sky/catalogue.js";
@@ -45,7 +48,7 @@ import { drawStarNames } from "./sky/labels.js";
     atlas.delete(Number(key));
   }
   async function loadAtlas(key) {
-    if (key==="belt" || key==="kuiper" || key===999) return;
+    if (key==="belt" || key==="kuiper" || key==="comets" || key===999) return;
     try {
       const response=await fetch("./assets/atlas/"+key+".json");
       if (!response.ok) return;
@@ -266,7 +269,9 @@ import { drawStarNames } from "./sky/labels.js";
   function drawBody(g, v, view, ms) {
     let { b, x, y, r, guide } = v;
     if (r <= 0) return;
-    if (b.asteroid || b.approximateShape || b.tno) {
+    if (b.comet && guide && !literal && sceneView.settings.mode !== "science")
+      drawCometSymbol(g,b,x,y,r,view);
+    if (b.asteroid || b.approximateShape || b.tno || b.comet) {
       g.beginPath();
       g.arc(x, y, r, 0, TAU);
       g.fillStyle = guide && b.tno ? "#9de1f5" : guide && b.asteroid ? "#f8ce94" : b.color;
@@ -333,16 +338,32 @@ import { drawStarNames } from "./sky/labels.js";
   });
   const motion = new OrbitMotion();
   const atlasSky = new AtlasSky();
-  const starsButton = el("stars");
-  let showNames = false;
-  try { showNames = localStorage.getItem("orbites.starNames") === "yes"; } catch {}
-  starsButton.setAttribute("aria-pressed", String(showNames));
-  starsButton.addEventListener("click", () => {
-    showNames = !showNames;
-    starsButton.setAttribute("aria-pressed", String(showNames));
-    try { localStorage.setItem("orbites.starNames",showNames?"yes":"no"); } catch {}
-    redraw();
-  });
+  const namesButton = el("names"), starsButton = el("stars");
+  let showLabels = true, showStars = false;
+  try {
+    showLabels = localStorage.getItem("orbites.names") !== "no";
+    showStars = localStorage.getItem("orbites.starNames") === "yes";
+  } catch {}
+  function syncNames() {
+    namesButton.setAttribute("aria-pressed", String(showLabels));
+    namesButton.title = showLabels ? "Masquer les noms" : "Afficher les noms";
+    starsButton.disabled = !showLabels;
+    starsButton.setAttribute("aria-pressed", String(showLabels && showStars));
+    starsButton.title = showLabels ? "Noms des étoiles" : "Active Noms pour afficher les étoiles";
+  }
+  syncNames();
+  for (const button of [namesButton, starsButton]) {
+    button.addEventListener("click", () => {
+      const all = button === namesButton;
+      if (all) showLabels = !showLabels;
+      else showStars = !showStars;
+      syncNames();
+      try {
+        localStorage.setItem(all ? "orbites.names" : "orbites.starNames", (all ? showLabels : showStars) ? "yes" : "no");
+      } catch {}
+      redraw();
+    });
+  }
   let anchorX = 0, anchorY = 0;
   const orbital = () => closeUp && !flat && !sceneView.failed;
   let arrival;
@@ -417,8 +438,18 @@ import { drawStarNames } from "./sky/labels.js";
   let manual = false;
   const kuiper = new BeltOverview("kuiper");
   const kuiperScale = () => Math.max(12, Math.min(W-40,(H-100)/(flat ? 1 : .72))) / (114*AU);
+  const oort = new OortCloud();
+  const outerRoute = el("outer-route");
+  const outerTools = el("outer-tools");
+  const cometRoute = el("comet-route");
+  cometRoute.onclick = () => fly("comets");
+  outerRoute.onclick = () => fly(pick === "oort" ? "kuiper" : "oort");
   function cameraFor(b = selected) {
     if (orbital()) {
+      if (b.comet && !literal && sceneView.settings.mode !== "science") {
+        const size = Math.min(H*.16, W*.105) / config(b).extent;
+        return { ...arrival, center:b.xyz, z:size / visualRadius(b), shiftX:-.22 };
+      }
       if (arrival.companion) {
         const pose = companionPose(b, arrival.companion, W, H);
         return { ...pose, center: b.xyz, z: focal(H)/Math.sqrt(pose.distance**2-1)/visualRadius(b) };
@@ -499,6 +530,8 @@ import { drawStarNames } from "./sky/labels.js";
     }
     if (pick === "belt") z = beltScale(W,H) / (flat ? 1.16 : 1);
     if (pick === "kuiper") z = kuiperScale();
+    if (pick === "oort") z = oortScale(W,H);
+    if (pick === "comets") z = Math.max(12, Math.min(W-40,H-104)) / (122*AU);
     if (closeUp && b.asteroid) z /= config(b).extent || 1;
     return { right, up, fwd, z, center: b.xyz };
   }
@@ -575,7 +608,7 @@ import { drawStarNames } from "./sky/labels.js";
       return;
     let [bx, by] = project(b.xyz);
     let factor = clamp((r1 - 2) / 11, 0, 1);
-    const hot = b === selected || b.id === hov;
+    const hot = b === selected || b.id === hov || b.comet;
     const accent = hot ? b.color : "#94bbd2";
     let fade = clamp(1.38 - Math.log2(Math.max(1, r1 / W)) * 0.3, 0, 1);
     if (!fade) return;
@@ -610,13 +643,14 @@ import { drawStarNames } from "./sky/labels.js";
     799: 9.6,
     899: 9.5,
   };
-  function objects() {
+  function objects(candidates = activeBodies) {
     let set = [],
       s = camera.z;
     let mobile = W < 475;
-    for (let b of activeBodies) {
+    for (let b of candidates) {
       if ((b.moon && !details.visible) || (b.asteroid && !details.asteroidsVisible)) continue;
       if (b.tno && closeUp && b !== selected && b !== moving?.origin) continue;
+      if (b.comet && pick !== "comets" && b !== selected && b !== moving?.origin) continue;
       if (b.asteroid && b !== selected && b !== moving?.origin &&
           (closeUp || !belt.enabled)) continue;
       let [x, y, z] = project(b.xyz),
@@ -631,6 +665,7 @@ import { drawStarNames } from "./sky/labels.js";
         let cap = (glyphR[b.id] || 4.65) * (mobile ? 0.86 : 1);
         if (b.asteroid) cap = (2.6 + 3.4 * Math.sqrt(b.r / 470)) * (mobile ? .82 : 1);
         if (b.tno) cap = (3 + 2.8 * b.r / 1188) * (mobile ? .84 : 1);
+        if (b.comet) cap = mobile ? 4 : 5;
         if (b.moon) cap = Math.min(cap, Math.max(1.6, b.orbit.a * s * 0.18));
         if (b === sun) cap = Math.min(cap, Math.max(5.2, 0.155 * AU * s));
         if (b.parent === 10 && b.id <= 499) {
@@ -704,8 +739,19 @@ import { drawStarNames } from "./sky/labels.js";
   }
   let family = "system-ui, sans-serif",
     small = 12;
-  function hud() {
-    let stamp = daystamp(ms);
+  // With a fixed zoom and no moving labels, only the UTC strip changes.
+  // Keep the footer and scale on the existing canvas until the view changes.
+  let lastHud = null;
+  function hud(solarDisc, visibility, contact) {
+    const isolated = !solarDisc && skyTargets && !skyTargets.visible.length && !(showLabels && showStars) && !selected.comet &&
+      closeUp && !moving && !requested && !belt.blend && H > 120;
+    const second = Math.floor(ms / 1000);
+    const sameView = isolated && lastHud?.body === selected && lastHud.scale === camera.z;
+    if (sameView && lastHud.second === second && lastHud.speed === speed) return;
+    lastHud = isolated ? { body: selected, scale: camera.z, second, speed } : null;
+    const height = sameView ? 48 : H;
+    g.clearRect(0, 0, W, height);
+    if (solarDisc) drawSolarOptics(g, solarDisc, W, H, visibility, contact);
     const fade = g.createLinearGradient(0, 0, 0, H);
     fade.addColorStop(0, "#030913db");
     fade.addColorStop(46 / H, "#03091300");
@@ -713,7 +759,8 @@ import { drawStarNames } from "./sky/labels.js";
     fade.addColorStop(1 - 33 / H, "#030913b5");
     fade.addColorStop(1, "#030913db");
     g.fillStyle = fade;
-    g.fillRect(0, 0, W, H);
+    g.fillRect(0, 0, W, height);
+    let stamp = daystamp(ms);
     let live = speed === 1;
     let sr = speed === 0 ? "Pause" : live ? "Direct" : "Simulation";
     g.save();
@@ -732,32 +779,42 @@ import { drawStarNames } from "./sky/labels.js";
         new Date(ms).toISOString().slice(11, 19) +
         " UTC";
     textAt(stamp, offset, 22, "#d8e4ed", "left", small);
+    if (sameView) {
+      g.restore();
+      return;
+    }
     let title =
       pick === "all"
         ? "Système solaire"
+        : pick === "oort" ? "Nuage d’Oort"
+        : pick === "comets" ? "Comètes"
         : pick === "inner"
           ? "Planètes internes"
           : pick === "kuiper" ? "Ceinture de Kuiper"
           : pick === "belt" ? "Ceinture principale" : selected.name;
     let sub = literal ? "Tailles réelles" : "Repères agrandis";
     if (selected !== sun) {
-      let v = len(selected.rel);
-      const p = byId[selected.parent];
-      sub = p.name + "  ·  " + (W < 475 ? pretty(v) : distance(v));
-      if (closeUp) sub = "Diamètre  ·  " + distance(2 * selected.r);
       if (orbital() && !sceneView.canvas.hidden) {
         const radius=visualRadius(selected);
         const height = radius * (distanceInRadii(H, radius * camera.z) - 1);
         sub = "Altitude  ·  " + distance(height);
+      } else if (closeUp) sub = "Diamètre  ·  " + distance(2 * selected.r);
+      else {
+        const v = len(selected.rel);
+        sub = byId[selected.parent].name + "  ·  " + (W < 475 ? pretty(v) : distance(v));
       }
     } else if (pick === "10") sub = "Diamètre  ·  " + distance(2 * sun.r);
     if (pick === "belt") sub = belt.blend ? "Simulation · densité exagérée"
-      : !details.asteroidsVisible ? "Zoome sur la bande pour voir les noms"
+      : showLabels && !details.asteroidsVisible ? "Zoome sur la bande pour voir les noms"
       : literal ? "Tailles réelles · orbites JPL" : "Orbites JPL · repères agrandis";
     if (pick === "belt" && !belt.blend && (sceneView.failed || sceneView.engine?.belt?.failed))
       sub = "Carte simplifiée · orbites JPL";
     if (pick === "kuiper") sub = details.failed.has("kuiper") ? "Éphémérides indisponibles"
       : kuiper.orbits ? "Orbites JPL · " + (literal ? "tailles réelles" : "repères agrandis") : "Objets transneptuniens";
+    if (pick === "oort") sub = "Modèle hypothétique";
+    if (pick === "comets") sub = details.failed.has("comets") ? "Éphémérides indisponibles" :
+      available.has("comets") ? "JPL Horizons · 2025–2031" : "Chargement…";
+    if (selected.comet && closeUp) sub = "Soleil · " + pretty(len(selected.rel));
     if (requested) sub = requested.body.name + " · Chargement…";
     textAt(title, 16, H - 37, "#eff6ff", "left", base, 500);
     textAt(sub, 16, H - 17, "#b3c9df", "left", small);
@@ -832,6 +889,7 @@ import { drawStarNames } from "./sky/labels.js";
         ? 19
         : b === sun
           ? 15
+          : b.comet ? 17
           : b.tno ? (b.id === hov ? 18 : 11 + b.r / 500)
           : b.asteroid ? (b.id === hov ? 18 : 2 + b.r / 200)
           : b.moon
@@ -854,7 +912,7 @@ import { drawStarNames } from "./sky/labels.js";
       let compact = b.parent === 10 && b.id <= 499 && AU * camera.z < 29;
       if (compact && strip) continue;
       let size =
-        b.moon || b.asteroid || compact ? low : Math.max(low, Math.round(base * factor));
+        b.moon || b.asteroid || b.comet || compact ? low : Math.max(low, Math.round(base * factor));
       let name = b.name,
         cur = b.id === hov || (b === selected && selected !== sun);
       g.font = (cur ? 500 : 400) + " " + size + "px " + family;
@@ -863,13 +921,12 @@ import { drawStarNames } from "./sky/labels.js";
       let answer;
       let [u, v] = project(b === sun ? zero : byId[b.parent].xyz);
       let bearing = Math.atan2(y - v, x - u),
-        upright = b === sun ? -PI / 2 : bearing;
+        upright = b === sun ? -PI / 2 : b.comet ? bearing + PI/2 : bearing;
       let extra = b.id === 699 ? r * 1.02 : 0;
-      let initial = compact
-        ? Math.max(45, Math.min(83, W * 0.127))
-        : b === sun && AU * camera.z < 29
-          ? 11
-          : 7;
+      let initial = 7;
+      if (compact) initial = Math.max(45, Math.min(83, W * 0.127));
+      else if (b === sun && sceneView.settings.solarGlare) initial = 18;
+      else if (b === sun && AU * camera.z < 29) initial = 11;
       let angles = [0, 0.49, -0.49, 1, -1, 1.56, -1.56, 2, -2, 2.58, -2.58, PI];
       if (!compact && b !== sun)
         angles = [0, 0.63, -0.63, 1.22, -1.22, 1.78, -1.78, 2.32, -2.32, PI];
@@ -978,6 +1035,7 @@ import { drawStarNames } from "./sky/labels.js";
         ? "#ffffff"
         : b === sun
           ? "#ffcd85"
+          : b.comet ? "#a3f4df"
           : b.tno ? "#b6ebff"
           : b.asteroid ? "#ffdda9"
           : b.moon
@@ -989,7 +1047,7 @@ import { drawStarNames } from "./sky/labels.js";
     }
     // Reserve planet and moon labels first. Anchor each leader on the
     // projected band so it follows the inclination and the camera.
-    if (moving || closeUp || belt.blend) return;
+    if (moving || closeUp || belt.blend || pick === "comets") return;
     for (const region of regions) {
       const outer = region.id==="kuiper";
       if (outer ? !showOuter : !belt.enabled || camera.z*AU>=900) continue;
@@ -1034,6 +1092,37 @@ import { drawStarNames } from "./sky/labels.js";
       }
     }
   }
+  // At this scale even Neptune cannot be resolved separately from the Sun.
+  const solarSystem = { id: "all" };
+  function drawSolarMarker([x,y]) {
+    g.save();
+    const r = literal ? 0 : 4;
+    if (r) {
+      haze(g,x,y,18,"#ffbe61",.46,0);
+      g.beginPath();
+      g.arc(x,y,r,0,TAU);
+      g.fillStyle = "#ffda8b";
+      g.fill();
+    }
+    if (!moving) hits.push({b:solarSystem, x,y,r:9});
+    if (!moving && showLabels) {
+      const size = small + 1;
+      g.shadowColor = "#010916";
+      g.shadowBlur = 5;
+      textAt("Système solaire",x,y+21,hov==="all" ? "#91e9da" : "#ffda95","center",size,500);
+      const w = g.measureText("Système solaire").width;
+      hits.push({b:solarSystem,label:[x-w/2,y+9,w,24]});
+      const extent = Math.min(W,H);
+      const dx = Math.min(extent*.27, W/2 - 95);
+      const dy = Math.min(extent*.35, H/2 - 110);
+      if (dy > 43) {
+        line(x+dx*.6,y-dy*.61,x+dx,y-dy+19,"#a4dcec99",1);
+        textAt("Nuage d’Oort",x+dx,y-dy-12,"#c1eaff","center",size,500);
+        textAt("≈ 2 000 à 100 000 ua",x+dx,y-dy+7,"#b6d2e6","center",small);
+      }
+    }
+    g.restore();
+  }
   function render(t) {
     g = background;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1043,26 +1132,40 @@ import { drawStarNames } from "./sky/labels.js";
     // Both belts remain in the physical atlas regardless of the starting
     // destination. Membership of the named group follows the field of view.
     belt.update(t, camera.z / beltScale(W,H), flat, literal, reduced, moving);
-    const outer = pick === "kuiper" || (!moving && camera.z <= kuiperScale()*1.28);
-    const showOuter = camera.z <= kuiperScale()*12 && !belt.blend;
+    const distant = (pick === "oort" || moving?.fromCloud) && camera.z < kuiperScale() * .44;
+    if (!distant && oort.layer) oort.release();
+    const cometView = pick === "comets";
+    const outer = !distant && !cometView && (pick === "kuiper" || (!moving && camera.z <= kuiperScale()*1.28));
+    const showOuter = !distant && !cometView && camera.z <= kuiperScale()*12 && !belt.blend;
+    const route = !moving && !requested && (pick === "oort" || cometView || outer);
+    if (outerTools.hidden === route) outerTools.hidden = !route;
+    if (cometRoute.hidden !== cometView) cometRoute.hidden = cometView;
+    const next = pick === "oort" ? "← Ceinture de Kuiper" : "Nuage d’Oort ↗";
+    if (route && outerRoute.textContent !== next) outerRoute.textContent = next;
     if (showOuter) kuiper.loading ??= kuiper.load(redraw).catch(()=>{});
     details.update({
       scale:camera.z,width:W,height:H,project,target:selected,origin:moving?.origin,
       request:requested?.body,closeUp,belt:belt.enabled && (pick!=="inner" || manual),
-      blend:belt.blend,kuiper:outer,
+      blend:belt.blend,kuiper:outer,comets:cometView,
       normal:camera.fwd[2],moving:!!moving,
     });
     // Groups requested in an earlier frame are solved before camera tracking.
     // A cached group can also enter the field while panning a paused atlas.
     if (details.changed) solve(ms,details.active);
-    let set = belt.blend > .5 ? [] : objects().sort((a, b) => a.z - b.z);
+    // In a full perspective view WebGL already projects and picks neighbours.
+    // Only build the atlas list if the 3D draw falls back or blends with it.
+    const fullView = orbital() && !moving && !belt.blend &&
+      projectedExtent(selected, visualRadius(selected) * camera.z) >= skyExtent(W,H);
+    const atlasObjects = () => objects().sort((a, b) => a.z - b.z);
+    let set = distant || belt.blend > .5 ? [] : fullView ? objects([selected]) : atlasObjects();
     const visibleBody = b => set.find(v=>v.b===b && v.r>=18 && !v.guide);
     const focus = (closeUp && visibleBody(selected)) ||
       (moving?.leavingDetail && visibleBody(moving.origin));
     const rendered = sceneView.draw(focus
-      ? { width: W, height: H, view: camera, object: focus, flat, ms, t }
+      ? { width: W, height: H, view: camera, object: focus, flat, clock, t }
       : null);
-    const starView = skyFrame(camera, W, H, belt.blend);
+    if (fullView && !rendered) set = atlasObjects();
+    let starView;
     const useDisc = v => !v.guide && v.r >= 4;
     const gpuSky = beltView || !!moving;
     const renderAtlas = !rendered && (gpuSky || set.some(useDisc)) &&
@@ -1071,12 +1174,23 @@ import { drawStarNames } from "./sky/labels.js";
       set = [focus];
       skyTargets = sceneView.engine.targets;
     } else {
+      starView = skyFrame(camera, W, H, belt.blend);
       if (!(renderAtlas && gpuSky && sceneView.engine.drawSky(g,starView)))
         atlasSky.draw(g, starView, dpr);
-      if (belt.blend < .5) {
+      if (distant) {
+        const center = project(sun.xyz);
+        oort.draw(g, camera, center, W, H, dpr);
+        drawSolarMarker(center);
+      } else if (belt.blend < .5) {
         if (showOuter)
           kuiper.draw(g, camera, project(sun.xyz), ms, outer ? 1 : .55);
         for (let b of planets) orbitCurve(b);
+        if (cometView && available.has("comets")) {
+          for (const b of comets) {
+            if (b.traceOnly) drawCometArc(g, b, project);
+            else orbitCurve(b);
+          }
+        }
         const hovered = byId[hov];
         if (((details.asteroidsVisible && hovered?.asteroid) || hovered?.tno) && activeBodies.includes(hovered))
           orbitCurve(hovered);
@@ -1086,12 +1200,14 @@ import { drawStarNames } from "./sky/labels.js";
             orbitCurve(b);
       }
     }
-    if (!rendered && !focus && !closeUp && belt.enabled && (beltView || camera.z*AU < 900))
+    if (!distant && !cometView && !rendered && !focus && !closeUp && belt.enabled && (beltView || camera.z*AU < 900))
       belt.draw(g, renderAtlas, { view: camera, center: project(sun.xyz), width: W, height: H, ms });
+    const glare = sceneView.settings.solarGlare;
     for (let v of set) {
       let { b, x, y, r } = v;
       if ((!rendered || v !== focus) &&
-          !(renderAtlas && useDisc(v) && sceneView.disc(g,v,camera,ms,dpr))) drawBody(g, v, camera, ms);
+          !(renderAtlas && useDisc(v) && sceneView.disc(g,v,camera,clock,dpr))) drawBody(g, v, camera, ms);
+      if (glare && b === sun && !(rendered && v === focus)) drawSolarOptics(g, v, W, H);
       hits.push({ x, y, r, b });
       if (b.id === hov || (selected === b && b !== sun && !closeUp)) {
         if (r > Math.min(W, H) * 0.24) continue;
@@ -1112,15 +1228,24 @@ import { drawStarNames } from "./sky/labels.js";
       }
     }
     if (renderAtlas) sceneView.engine.endAtlas();
-    labels(set,showOuter && !!kuiper.orbits);
+    if (showLabels && !skyTargets && !distant) labels(set,showOuter && !!kuiper.orbits);
     g = overlay;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, W, H);
-    hud();
-    if (skyTargets) sceneView.drawNames(g, skyTargets, hits, hov, family, small);
-    if (showNames) {
+    // The perspective sky is already drawn during the atlas crossfade,
+    // before picking and labels switch to skyTargets.
+    const targets = rendered && !flat ? sceneView.engine.targets : null;
+    // A final sliver can remain after the coarse label probes disappear.
+    const solarDisc = glare && rendered && (focus.b === sun
+      ? focus : targets?.items.find(item => item.b === sun && item.depth > 0));
+    const contact = solarDisc && solarDisc !== focus ? targets.solarContact(solarDisc) : null;
+    if (solarDisc && solarExposure(solarDisc.r, Math.min(W, H))) {
+      const light = solarDisc === focus ? 1 : targets.solarVisibility(solarDisc, contact);
+      hud(light ? solarDisc : null, light, contact);
+    } else hud();
+    if (showLabels && skyTargets?.visible.length) sceneView.drawNames(g, skyTargets, hits, hov, family, small, contact);
+    if (showLabels && showStars) {
       const pose = skyTargets ? cameraFrame(skyTargets.camera,W,H) : starView;
-      drawStarNames(g,pose,hits,skyTargets,family,small,beltView);
+      drawStarNames(g,pose,hits,skyTargets,family,small,beltView || route);
     }
     canvas.classList.toggle("selectable", !!hov && hov !== selected.id);
     g = background;
@@ -1208,17 +1333,25 @@ import { drawStarNames } from "./sky/labels.js";
     render(t);
     if (!moving && !inertia) sceneView.cancelPlan();
     const animate = speed===1 && !reduced && !sceneView.canvas.hidden &&
-      (selected===sun || (config(selected).jets && sceneView.settings.jets &&
+      (selected===sun || (selected.comet && !literal && sceneView.settings.mode!=="science") ||
+      (config(selected).jets && sceneView.settings.jets &&
       sceneView.settings.mode!=="science") ||
       (["gas","iceGiant"].includes(config(selected).family) && sceneView.settings.mode!=="science"));
     if (moving || (requested && camera.z<detailScale(W,H,requested.body)) || speed > 1 || inertia || animate || (belt.flying && belt.blend && !reduced)) redraw();
-    else if (speed === 1)
-      timer = setTimeout(redraw, Math.max(40, 1008 - (Date.now() % 1000)));
+    else if (speed === 1) {
+      const utcTick = Math.max(40, 1008 - (Date.now() % 1000));
+      const delay = skyTargets && !reduced
+        ? Math.min(utcTick, surfaceDelay(selected,H,camera.z,sceneView.settings.atmosphere))
+        : utcTick;
+      sceneView.engine?.idle();
+      timer = setTimeout(redraw, delay);
+    }
   }
   function frame() {
     if (!loaded) return;
     let rect = canvas.getBoundingClientRect();
     const oldHeight = H;
+    const oldCloudScale = oortScale(W,H);
     W = Math.round(rect.width);
     H = Math.round(rect.height);
     if (!W || !H) return;
@@ -1228,6 +1361,8 @@ import { drawStarNames } from "./sky/labels.js";
     small = Math.max(11, Math.round(base * 0.86));
     family = style.fontFamily || "system-ui, sans-serif";
     if (manual && orbital() && oldHeight) camera.z *= H / oldHeight;
+    if (manual && pick === "oort" && oldHeight) camera.z *= oortScale(W,H) / oldCloudScale;
+    lastHud = null;
     canvas.width = overlay.canvas.width = Math.round(W * dpr);
     canvas.height = overlay.canvas.height = Math.round(H * dpr);
     redraw();
@@ -1243,7 +1378,7 @@ import { drawStarNames } from "./sky/labels.js";
     if (!loaded) return;
     cancelRequest();
     const body = byId[dest];
-    if (body?.moon || body?.asteroid || body?.tno) {
+    if (body?.moon || body?.asteroid || body?.tno || body?.comet) {
       const key = groupOf(body);
       if (!available.has(key) || camera.z<detailScale(W,H,body)) {
         stopMove();
@@ -1273,7 +1408,9 @@ import { drawStarNames } from "./sky/labels.js";
     panY = 0;
     manual = false;
     hov = 0;
+    const fromCloud = pick === "oort" || moving?.fromCloud;
     pick = String(dest);
+    outerTools.hidden = true;
     belt.select(pick === "belt");
     selected = byId[dest] || sun;
     sceneView.select(selected.id);
@@ -1299,6 +1436,7 @@ import { drawStarNames } from "./sky/labels.js";
       ? null
       : {
           from,
+          fromCloud,
           origin,
           offset: minus(from.center, origin.xyz),
           leavingDetail,
@@ -1317,7 +1455,9 @@ import { drawStarNames } from "./sky/labels.js";
     else fly(b.id, b.moon);
   }
   function back() {
-    if (selected.tno && (!closeUp || !selected.sats.length)) fly("kuiper");
+    if (pick === "oort" || (selected.tno && (!closeUp || !selected.sats.length))) fly("kuiper");
+    else if (selected.comet) fly("comets");
+    else if (pick === "comets") fly("oort");
     else if (selected.asteroid) fly("belt");
     else if (selected.moon) fly(selected.parent);
     else if (closeUp && selected.sats.length && selected !== sun)
@@ -1334,6 +1474,10 @@ import { drawStarNames } from "./sky/labels.js";
     if (!motion.zoomLog) return false;
     const previous = camera.z;
     const q = motion.stepZoom(t, reduced);
+    if (pick === "oort") {
+      camera.z *= q;
+      return !!motion.zoomLog;
+    }
     panX = (panX - anchorX) * q + anchorX;
     panY = (panY - anchorY) * q + anchorY;
     camera.z *= q;
@@ -1341,7 +1485,7 @@ import { drawStarNames } from "./sky/labels.js";
       // Hand off to the heliocentric atlas without moving the Sun on screen.
       // Progressively release the pointer anchor only in the last zoom range,
       // so even an off-centre zoom from Sedna ends with the whole belt in view.
-      if (pick!=="all" && pick!=="kuiper") {
+      if (pick!=="all" && pick!=="kuiper" && pick!=="comets") {
         const [x,y]=project(sun.xyz);
         panX=x-W/2;
         panY=y-H/2;
@@ -1365,9 +1509,25 @@ import { drawStarNames } from "./sky/labels.js";
     }
     return !!motion.zoomLog;
   }
+  let lastZoom = -Infinity;
   function zoom(f, cx = W / 2, cy = H / 2) {
     if (!loaded) return;
     cancelRequest();
+    const now = performance.now(), fresh = now - lastZoom > 550;
+    lastZoom = now;
+    // Let a continuous wheel/pinch gesture finish on Kuiper. A new gesture
+    // from that stop, or the explicit route button, crosses the empty gap.
+    if (f < 1 && fresh && !moving && (pick === "kuiper" || pick === "comets" || pick === "all") &&
+        camera.z <= kuiperScale() * .451) return fly("oort");
+    if (pick === "oort") {
+      if (moving) return;
+      manual = true;
+      const base = oortScale(W,H), limit = base * outerAU / innerAU;
+      if (f > 1 && camera.z >= limit * .999) return fly("kuiper");
+      motion.zoom(camera.z, f, base * .75, limit);
+      redraw();
+      return;
+    }
     if (orbital()) {
       const target = motion.zoom(steer().z, f, .001 / visualRadius(selected), maxScale(H,config(selected)));
       sceneView.plan(selected, true, target * visualRadius(selected) * 2);
@@ -1375,9 +1535,9 @@ import { drawStarNames } from "./sky/labels.js";
       return;
     }
     stopMove();
-    if (pick === "belt" || pick === "kuiper") {
+    if (pick === "belt" || pick === "kuiper" || pick === "comets") {
       manual = true;
-      const base = pick === "kuiper" ? kuiperScale() : beltScale(W,H);
+      const base = pick === "belt" ? beltScale(W,H) : kuiperScale();
       anchorX = cx - W/2;
       anchorY = cy - H/2;
       const z = motion.zoom(camera.z, f, kuiperScale()*.45, base*64);
@@ -1414,6 +1574,11 @@ import { drawStarNames } from "./sky/labels.js";
     if (!moving) return;
     moving = null;
     manual = true;
+    if (pick === "oort" || camera.z < kuiperScale() * .44) {
+      panX = panY = 0;
+      camera = cameraFor();
+      return;
+    }
     panX += dot(minus(selected.xyz, camera.center), camera.right) * camera.z;
     panY -= dot(minus(selected.xyz, camera.center), camera.up) * camera.z;
     camera.center = selected.xyz;
@@ -1466,6 +1631,8 @@ import { drawStarNames } from "./sky/labels.js";
   item(choice, "inner", "Planètes internes");
   item(choice, "belt", "Ceinture d’astéroïdes");
   item(choice, "kuiper", "Ceinture de Kuiper");
+  item(choice, "oort", "Nuage d’Oort");
+  item(choice, "comets", "Comètes");
   item(choice, 10, "Soleil");
   let group1 = group("Planètes");
   const menuGroups = new Map();
@@ -1488,6 +1655,9 @@ import { drawStarNames } from "./sky/labels.js";
   const plutoMoons = group("Lune de Pluton");
   menuGroups.set(999,plutoMoons);
   for (const moon of byId[999].sats) item(plutoMoons,moon.id,moon.name);
+  const cometMenu = group("Comètes");
+  menuGroups.set("comets", cometMenu);
+  for (const b of comets) item(cometMenu, b.id, b.name + " · " + b.designation);
   const details = new DetailGroups(redraw,loadAtlas,key=>{
     const menu=menuGroups.get(key);
     menu.disabled=true;
@@ -1568,7 +1738,7 @@ import { drawStarNames } from "./sky/labels.js";
     if (prev) {
       let [d, u, v] = touchInfo();
       zoom(d / prev[0], prev[1], prev[2]);
-      if (!orbital()) {
+      if (!orbital() && pick !== "oort") {
         panX += u - prev[1];
         panY += v - prev[2];
         // The pan already follows the fingers. Apply pending zoom around
@@ -1578,10 +1748,10 @@ import { drawStarNames } from "./sky/labels.js";
       }
     } else if (orbital()) {
       motion.drag(steer(), x - last[0], y - last[1], H, reduced);
-    } else if ((pick === "belt" || pick === "kuiper") && !flat && !e.shiftKey) {
+    } else if (["belt", "kuiper", "oort", "comets"].includes(pick) && !flat && !e.shiftKey) {
       manual = true;
       turn(camera, (last[0] - x) * 2/H, (y - last[1]) * 2/H);
-    } else {
+    } else if (pick !== "oort") {
       panX += x - last[0];
       panY += y - last[1];
     }

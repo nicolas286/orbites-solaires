@@ -2,9 +2,11 @@
 
 [Explorer le Système solaire](https://orbites-solaires.netlify.app/)
 
-Carte interactive en français du Soleil, des huit planètes, de quarante-cinq satellites, de vingt corps de la ceinture principale et de six objets transneptuniens. La page fonctionne entièrement dans le navigateur. Les éphémérides, textures et scripts sont servis avec le site.
+Carte interactive en français du Soleil, des huit planètes, de quarante-cinq satellites, de vingt corps de la ceinture principale, de six objets transneptuniens et de trois comètes. La page fonctionne entièrement dans le navigateur. Les éphémérides, textures et scripts sont servis avec le site.
 
 ## Explorer
+
+- Choisir **Nuage d’Oort** ou dézoomer une nouvelle fois après l’arrêt sur Kuiper. Le bouton **Comètes** recadre la carte sur les trajectoires de Halley, Hale-Bopp et Bernardinelli–Bernstein. Voir les [données et limites](docs/oort.md).
 
 - Toucher le nom de l’une des deux ceintures sur la carte générale. Dans la ceinture de Kuiper, choisir **Pluton** puis toucher Pluton ou Charon pour le voir en 3D. Sur Pluton, choisir **Sputnik Planitia** dans les réglages. L’option **Éclairage pédagogique** permet d’examiner la région quand il y fait nuit. Voir les [données et limites](docs/kuiper.md).
 

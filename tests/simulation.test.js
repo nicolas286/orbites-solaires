@@ -16,9 +16,10 @@ import {
   stop,
 } from "../public/astronomy.js";
 import { SimulationClock } from "../public/clock.js";
+import { sampleCloud, innerAU, outerAU } from "../public/oort.js";
 import { interpolatePose } from "../public/camera.js";
 import { earthBasis, north, radius, sunDirection } from "../public/earth/orientation.js";
-import { approach, distanceInRadii, entryPose, OrbitMotion, maxScale } from "../public/earth/camera.js";
+import { approach, distanceInRadii, entryPose, OrbitMotion, maxScale, surfaceDelay } from "../public/earth/camera.js";
 import { config, basis, visualRadius } from "../public/system/profiles.js";
 import { blockers, totalEclipse } from "../public/system/eclipses.js";
 import sharp from "sharp";
@@ -32,7 +33,7 @@ function checkPose({ right, up, fwd }) {
   near(len(minus(cross(right, up), fwd)), 0);
 }
 
-test("80 profils • axes, orbites rétrogrades et rotation synchrone", () => {
+test("83 profils • axes, orbites rétrogrades et rotation synchrone", () => {
   for (const ms of [start, Date.UTC(2026, 2, 20, 13), stop]) {
     solve(ms);
     for (const b of bodies) {
@@ -80,8 +81,8 @@ test("Relief décodé • sommet d’Olympus Mons et Valles Marineris", async ()
   assert.ok(at(-70, -14) - at(-70, -11.5) > 7);
 });
 
-test("JPL • 80 corps, bornes temporelles et positions de référence en kilomètres", () => {
-  assert.equal(bodies.length, 80);
+test("JPL • 83 corps, bornes temporelles et positions de référence en kilomètres", () => {
+  assert.equal(bodies.length, 83);
   for (const t of [start, stop]) {
     solve(t);
     for (const b of bodies) {
@@ -104,6 +105,32 @@ test("Ceinture • échantillons Horizons, identifiants et sous-ensemble de la c
   near(len(minus(byId[2000001].xyz, [326635441.1653781, -294604422.3199804, -69497748.2530297])), 0, .001);
   solve(Date.UTC(2029,8,18)-69184);
   near(len(minus(byId[2000010].xyz, [477778322.0835251, -83575151.73971702, 29840841.88977887])), 0, .001);
+});
+
+test("Nuage d’Oort • distribution sphérique reproductible et limites en ua", () => {
+  const points = sampleCloud(8192);
+  assert.deepEqual(points, sampleCloud(8192));
+  const variance = [0,0,0];
+  for (let i=0; i<points.length; i+=4) {
+    const r = Math.hypot(points[i],points[i+1],points[i+2]);
+    assert.ok(r >= innerAU && r <= outerAU);
+    for (let k=0;k<3;k++) variance[k] += (points[i+k]/r)**2;
+  }
+  for (const v of variance) near(v/8192, 1/3, .015);
+});
+
+test("Horizons • comètes hors grille à JD 2461390.75 TDB, positions en km", () => {
+  solve(Date.UTC(2026,11,16,6)-69184, new Set(["comets"]));
+  const samples = [
+    [90000030, [-2889281781.751882, 4110492904.187222, -1472604549.894949]],
+    [90002259, [669070326.121067, -3356323242.968774, -6884913972.249718]],
+    [90004313, [-174513187.4292749, -222235207.2150658, -1977537234.891328]],
+  ];
+  for (const [id, expected] of samples) {
+    assert.ok(len(minus(byId[id].xyz, expected)) < .01);
+    near(len(byId[id].orbit.N),1);
+  }
+  assert.ok(byId[90000030].orbit.N[2] < 0);
 });
 
 test("Horizons • Pluton et Éris hors grille à JD 2461390.75 TDB", () => {
@@ -149,6 +176,40 @@ test("Horloge • pause, reprise, accélération, butée 2031 et direct", () => 
   assert.equal(clock.ms, stop);
   clock.setSpeed(1);
   assert.ok(clock.ms >= start && clock.ms <= stop);
+});
+
+test("Jupiter • rotation astronomique continue et animation indépendante de l’accélération", () => {
+  const clock = new SimulationClock();
+  const jupiter = byId[599];
+  clock.ms = start;
+  let time = 0;
+  for (const speed of [3600, 86400, 604800, 2592000, 0]) {
+    clock.setSpeed(speed);
+    clock.tick(time += 500);
+    const phase = clock.effectSeconds;
+    const [before, axis] = basis(jupiter, clock.ms);
+    clock.tick(time += 16);
+    const [after] = basis(jupiter, clock.ms);
+    const turn = Math.atan2(dot(axis, cross(before, after)), dot(before, after));
+    const expected = config(jupiter).spin[3] * RAD * 16 * speed / DAY;
+    near(turn, Math.atan2(Math.sin(expected), Math.cos(expected)));
+    near(clock.effectSeconds - phase, speed ? .016 : 0);
+  }
+  const frozen = clock.effectSeconds;
+  clock.setSpeed(3600);
+  clock.tick(time += 60000);
+  near(clock.effectSeconds, frozen);
+  clock.tick(time += 16);
+  near(clock.effectSeconds, frozen + .016);
+});
+
+test("Direct • la cadence dépend du déplacement apparent près de la surface", () => {
+  const height = 900;
+  assert.ok(surfaceDelay(earth, height, 350 / radius, true) > 1000);
+  const nearEarth = surfaceDelay(earth, height, maxScale(height), true);
+  assert.ok(nearEarth >= 1000 / 30 && nearEarth < 200);
+  const venus = byId[299], zoom = maxScale(height, config(venus));
+  assert.ok(surfaceDelay(venus, height, zoom, true) < surfaceDelay(venus, height, zoom, false));
 });
 
 test("Caméra • passages aux pôles, vues opposées, inertie et altitude minimale", () => {

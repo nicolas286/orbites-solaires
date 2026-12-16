@@ -2,6 +2,9 @@ import { clamp, start, stop } from "./astronomy.js";
 
 export class SimulationClock {
   ms = clamp(Date.now(), start, stop);
+  // Procedural motion has no ephemeris. Keep it on the display timeline,
+  // including when the same body moves between the atlas and the 3D view.
+  effectSeconds = 0;
   speed = 1;
   last = null;
 
@@ -13,9 +16,10 @@ export class SimulationClock {
   }
 
   tick(t) {
+    const elapsed = this.last === null ? 0 : clamp(t - this.last, 0, 180);
+    if (this.speed) this.effectSeconds += elapsed / 1000;
     if (this.speed === 1) this.ms = Date.now();
-    else if (this.speed && this.last !== null)
-      this.ms += clamp(t - this.last, 0, 180) * this.speed;
+    else this.ms += elapsed * this.speed;
     this.last = t;
     if (this.ms >= start && this.ms <= stop) return true;
     this.ms = clamp(this.ms, start, stop);

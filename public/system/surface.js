@@ -33,6 +33,8 @@ vec3 reconstruction(vec3 p,float dust,out float height){
     #if defined(CLIFFS)
       value+=.24*sin(170.*q.x+42.*q.y)*smoothstep(.13,.5,dust);
     #endif
+  #elif defined(COMET)
+    value+=.42*bowls-.31*cracks+.4*fbm(q*110.);
   #elif defined(LAKES)
     value*=.6+.45*step(.23,abs(p.y)+dust);
     if(abs(p.y)>.82 && ridges<-.08) value*=.12;
@@ -57,6 +59,9 @@ vec3 geology(vec3 p,vec4 photo,inout float relief){
     if(scientific && abs(p.y)>.93969) return photo.rgb*vec3(.69,.86,1.);
   #endif
   if(scientific) {
+    #ifdef COMET
+      return tint;
+    #endif
     #ifdef MEASURED_SHAPE
       return vec3(.24);
     #endif

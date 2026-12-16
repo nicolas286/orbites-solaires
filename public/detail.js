@@ -5,7 +5,7 @@ import { available, byId, groupOf, readOrbits } from "./astronomy.js";
 // One zoom step (×2.75) from the belt reveals the named asteroids. The
 // moon systems retain their own threshold, with fly-through still at ×8.
 export const asteroidScale = (width,height) => 2.5 * beltScale(width,height);
-export const detailScale = (width,height,body) => body?.tno ? 0 :
+export const detailScale = (width,height,body) => body?.tno || body?.comet ? 0 :
   body?.asteroid ? asteroidScale(width,height) : 6 * beltScale(width,height);
 
 // Conservative bounds in km, including distant Himalia and Phoebe.
@@ -44,18 +44,19 @@ export class DetailGroups {
     this.changed=this.active.size!==previous.size || [...this.active].some(key=>!previous.has(key));
   }
 
-  collect({scale,width,height,project,target,origin,request,closeUp,belt,blend,normal,moving,kuiper}) {
+  collect({scale,width,height,project,target,origin,request,closeUp,belt,blend,normal,moving,kuiper,comets}) {
     this.visible = scale>=detailScale(width,height);
     this.asteroidsVisible = scale>=asteroidScale(width,height);
     // Keep an already tracked centre valid when flying through a wide view.
     for(const body of [target, origin]) {
-      if(body?.moon || body?.asteroid || body?.tno) this.active.add(groupOf(body));
+      if(body?.moon || body?.asteroid || body?.tno || body?.comet) this.active.add(groupOf(body));
     }
     if (request) {
       if (scale>=detailScale(width,height,request)) this.require(groupOf(request));
       return;
     }
     if (kuiper) this.require("kuiper");
+    if (comets) return this.require("comets");
     if (!this.asteroidsVisible) return;
     if (this.visible && target.id===999) return this.require(999);
     if (closeUp || moving) {

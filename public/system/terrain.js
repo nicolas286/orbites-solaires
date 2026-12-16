@@ -14,6 +14,13 @@ float dem(vec2 st) {
 float altitude(vec3 n,vec2 st) {
   #ifdef DEM
     return dem(st);
+  #elif defined(COMET)
+    if(scientific) return 0.;
+    float ridge=1.8*fbm(n*2.7)+.42*simplex(n*11.);
+    #if BODY == 90000030
+      ridge-=1.85*exp(-20.*(n.x+.19)*(n.x+.19))*(1.+.7*n.y);
+    #endif
+    return clamp(rough*ridge,-.19,.065);
   #elif BODY == 607 || BODY == 802 || defined(SMALL_MOON)
     if(scientific) return 0.;
     return rough*(fbm(n*4.)+basin(cells(n*7.).x));
@@ -50,6 +57,18 @@ void main(){
   #endif
   world=(modelMatrix*vec4(point,1.)).xyz;
   normalAt=normalMatrix*normal;
+  #ifdef COMET
+    // Sample the displaced surface at the vertex so the lighting stays
+    // smooth across triangle edges, even when the nucleus fills the screen.
+    if(!scientific){
+      vec3 dir=abs(local.y)<.95?vec3(0.,1.,0.):vec3(1.,0.,0.);
+      vec3 e=normalize(cross(dir,local)), t=cross(local,e);
+      vec3 u=normalize(local+e*.018), v=normalize(local+t*.018);
+      vec3 du=u*(1.+altitude(u,uv))-point;
+      vec3 dv=v*(1.+altitude(v,uv))-point;
+      normalAt=normalMatrix*normalize(cross(du,dv));
+    }
+  #endif
   east=normalMatrix*vec3(local.z,0.,-local.x);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
 }`;

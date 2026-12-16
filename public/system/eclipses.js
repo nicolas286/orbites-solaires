@@ -23,20 +23,21 @@ export function blockers(body) {
 }
 
 export function updateLight(uniforms, body) {
-  if (body === sun) return;
+  if (body === sun) return [];
   const radius = visualRadius(body);
   uniforms.sunRadius.value = sun.r / radius;
   uniforms.toSun.value.fromArray(minus(sun.xyz, body.xyz)).multiplyScalar(1 / radius);
   const list = blockers(body);
   uniforms.blockerCount.value = list.length;
   list.forEach(({ p, r }, i) => uniforms.blocker.value[i].set(...p, r));
+  return list;
 }
 
-export function totalEclipse(body) {
-  if (!hasPosition(body)) return false;
+export function totalEclipse(body, list = blockers(body)) {
+  if (!list.length || !hasPosition(body)) return false;
   const axis = unit(mul(body.xyz, -1));
   const angle = Math.asin(sun.r / len(body.xyz));
-  return blockers(body).some(({ p, r }) => {
+  return list.some(({ p, r }) => {
     const distance = len(p);
     const separation = Math.atan2(len(cross(axis, p)), dot(axis, p));
     // Conservative bound including the angular width of the receiver.

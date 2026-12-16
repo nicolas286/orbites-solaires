@@ -43,6 +43,16 @@ try{
   await el("stars").click();
   const labels=await shot("atlas");
   assert.ok(Object.keys(labels).length>0);
+  await el("names").click();
+  assert.equal(await el("stars").isDisabled(), true);
+  assert.deepEqual(await shot("no-names"),{});
+  await page.reload();
+  await el("boot").waitFor({state:"hidden"});
+  await el("speed").selectOption("0");
+  assert.equal(await el("names").getAttribute("aria-pressed"),"false");
+  await el("names").click();
+  assert.equal(await el("stars").getAttribute("aria-pressed"),"true");
+  assert.deepEqual(await shot("restored"),labels);
   await el("more").click();
   assert.deepEqual(await shot("zoom"),labels);
   await el("earth").click();
@@ -68,12 +78,13 @@ try{
   await page.reload();
   await el("boot").waitFor({state:"hidden"});
   assert.equal(await el("stars").getAttribute("aria-pressed"),"true");
-  for (const width of [390,320]) {
+  for (const width of [931,851,681,441,391,390,380,360,320]) {
     await page.setViewportSize({width,height:844});
     await el("earth").click();
     await page.waitForSelector('[data-f=space][data-body="399"]');
     await shot("mobile-"+width);
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+      document.querySelector("header .tools").getBoundingClientRect().right<=innerWidth), String(width));
   }
   await el("stars").click();
   assert.deepEqual(await shot("off"),{});

@@ -1,7 +1,12 @@
 // The atlas remains usable during download, on context loss and without WebGL 2.
 import { config } from "./profiles.js";
-import { totalEclipse } from "./eclipses.js";
 import { byId } from "../astronomy.js";
+
+// Setting a reflected attribute again can still trigger style recalculation.
+function setHidden(element, hidden) {
+  if (element.hidden !== hidden) element.hidden = hidden;
+}
+
 export class SystemView {
   engine = null;
   loading = false;
@@ -127,10 +132,10 @@ export class SystemView {
     return true;
   }
 
-  disc(ctx, item, view, ms, dpr) {
+  disc(ctx, item, view, clock, dpr) {
     if (this.failedDiscs.has(item.b.id)) return false;
     try {
-      return this.engine.disc(ctx, item, view, ms, this.settings, dpr);
+      return this.engine.disc(ctx, item, view, clock, this.settings, dpr);
     } catch (error) {
       console.warn("Orbites · atlas · " + item.b.name, error);
       // Only this miniature falls back to Canvas. The primary view has
@@ -175,12 +180,13 @@ export class SystemView {
     if (frame && !visible && !this.failed && !this.blocked && !this.engine?.lost)
       this.waitForFrame();
     else this.stopWaiting();
-    this.retry.hidden = !frame || !this.blocked;
-    this.canvas.hidden = !visible;
-    this.canvas.dataset.body = visible ? frame.object.b.id : "";
-    this.button.hidden = !visible;
+    setHidden(this.retry, !frame || !this.blocked);
+    setHidden(this.canvas, !visible);
+    const id = visible ? String(frame.object.b.id) : "";
+    if (this.canvas.dataset.body !== id) this.canvas.dataset.body = id;
+    setHidden(this.button, !visible);
     if (visible) this.describe(frame.object.b);
-    this.info.hidden = !visible || !this.info.textContent;
+    setHidden(this.info, !visible || !this.info.textContent);
     const degraded = frame && this.engine?.degraded;
     const status = frame
       ? this.warning ||
@@ -195,11 +201,11 @@ export class SystemView {
               : "Chargement du rendu 3D…")
       : "";
     if (this.notice.textContent !== status) this.notice.textContent = status;
-    this.notice.hidden = !status;
+    setHidden(this.notice, !status);
     return visible;
   }
 
-  drawNames(ctx, targets, hits, hover, family, size) {
+  drawNames(ctx, targets, hits, hover, family, size, solarContact) {
     const { width, height } = targets;
     const top = width <= 760 || height <= 540 ? 61 : 37;
     const bounds = [];
@@ -211,7 +217,8 @@ export class SystemView {
     ctx.shadowBlur = 4;
     for (const item of targets.visible) {
       const { b, x, y, r } = item;
-      if (r < 2.5 && targets.front(x, y, false) === b) {
+      const glare = this.settings.solarGlare && b.id === 10;
+      if (r < 2.5 && (!glare || hover === b.id) && targets.front(x, y, false) === b) {
         ctx.beginPath();
         ctx.arc(x, y, hover === b.id ? 5 : 3.3, 0, Math.PI * 2);
         ctx.strokeStyle = hover === b.id ? "#91e9da" : b.color + "99";
@@ -220,8 +227,9 @@ export class SystemView {
       }
       const w = Math.ceil(ctx.measureText(b.name).width) + 16;
       const h = size + 10;
-      const dx = r + 9 + w / 2,
-        dy = r + 8 + h / 2;
+      const margin = glare ? 21 : 8;
+      const dx = r + margin + 1 + w / 2,
+        dy = r + margin + h / 2;
       const positions = [
         [x, y + dy],
         [x, y - dy],
@@ -229,6 +237,18 @@ export class SystemView {
         [x - dx, y],
         [x, y],
       ];
+      const grazing = glare && solarContact;
+      const limit = r + Math.max(52, w);
+      if (grazing) {
+        const { nx, ny } = solarContact;
+        const offset = limit - 1;
+        const tangent = offset + 27;
+        positions.unshift(
+          [x + nx * offset, y + ny * offset],
+          [x + ny * tangent, y - nx * tangent],
+          [x - ny * tangent, y + nx * tangent],
+        );
+      }
       for (const [cx, cy] of positions) {
         const left = Math.max(8, Math.min(width - w - 8, cx - w / 2));
         const upper = Math.max(top, Math.min(height - 54 - h, cy - h / 2));
@@ -243,9 +263,11 @@ export class SystemView {
           my = upper + h / 2;
         // A clipped planet may fill the frame. Only then allow a label
         // over its own limb. Never put it over another foreground body.
-        const onDisc = Math.hypot(mx - x, my - y) < r;
+        const separation = Math.hypot(mx - x, my - y);
+        const onDisc = separation < r;
+        if (grazing && separation < r + 42) continue;
         if (onDisc && r < Math.min(width, height) * 0.23) continue;
-        if (Math.hypot(mx - x, my - y) > r + Math.max(52, w)) continue;
+        if (separation > limit + (grazing ? 27 : 0)) continue;
         const front = targets.front(mx, my, false);
         if (front && front !== b) continue;
         if (
@@ -279,9 +301,9 @@ export class SystemView {
     const p = config(b),
       s = this.settings,
       science = s.mode === "science";
-    const dark = b.moon && totalEclipse(b);
+    const dark = this.engine.current?.eclipsed;
     const fragments = !!p.rings && this.engine.current?.rings?.particles?.group.visible;
-    const state = [p.id, science, s.atmosphere, s.jets, s.storms, s.enhanced, dark, s.fillLight, fragments].join();
+    const state = [p.id, science, s.atmosphere, s.jets, s.storms, s.enhanced, dark, s.fillLight, fragments, s.literal].join();
     if (state === this.description) return;
     this.description = state;
     const companion = b.moon ? byId[b.parent] : b.sats.length === 1 ? b.sats[0] : null;
@@ -341,10 +363,15 @@ export class SystemView {
           p.model && this.engine.resources.spheres.shapes.get(b.number) ? "Forme DAMIT" : "Forme approximative");
       }
       if (p.smallMoon) parts.push("Forme approximative");
+      if (b.comet) {
+        parts.push(b.designation, "Noyau approximatif");
+        if (science) parts.push("Sans carte de surface");
+        else if (!s.literal) parts.push("Queues amplifiées");
+      }
       if (b.id === 999) parts.push("New Horizons · MVIC");
       if (b.id === 901) parts.push("New Horizons · LORRI");
       if (b.number === 136108) parts.push("Forme approximative");
-      if (p.coverage === "unknown")
+      if (p.coverage === "unknown" && !b.comet)
         parts.push(science ? "Sans carte de surface" : "Surface simulée");
       if (p.coverage === "masked")
         parts.push(science ? "Hachures · données absentes" : "Zones manquantes reconstruites");

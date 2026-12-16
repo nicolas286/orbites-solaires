@@ -1,6 +1,7 @@
 import { RAD, DAY, bodies, asteroids, cross, unit, dot, mul, plus } from "../astronomy.js";
 import { additions } from "../moons/catalogue.js";
 import { transNeptunians } from "../kuiper/catalogue.js";
+import { comets } from "../comets.js";
 import { models } from "../asteroids/models.js";
 import { ringProfile } from "./ring-profiles.js";
 import { earthBasis, j2000, north, radius, flattening } from "../earth/orientation.js";
@@ -191,6 +192,15 @@ for (const b of additions) {
   });
 }
 
+for (const b of comets) {
+  const extent = Math.max(...b.shape) * 1.07;
+  profile(b.id, "comet", {
+    shape:b.shape, extent, clearance:extent-.96, tumble:b.rot,
+    maxMap:0, coverage:"unknown", style:"comet", relief:.058, color:"#706a64",
+    gain:1.21, seed:(b.id % 10000) * .0713,
+  });
+}
+
 for (const b of transNeptunians) {
   const shape = b.number === 136108 ? [1161/b.r, 513/b.r, 852/b.r] : [1,1,1];
   const extent = Math.max(...shape);
@@ -229,7 +239,7 @@ profile(2000004, "asteroid", {
 
 export const config = (b) => profiles[b.id];
 export const visualRadius = (b) => config(b).radius;
-export const projectedExtent = (body, r) => r * (config(body).rings?.[1] ?? 1);
+export const projectedExtent = (body, r) => r * (config(body).rings?.[1] ?? (body.comet ? 4 : 1));
 // The full sky and its picking/label layer must switch together. In portrait
 // the tracked body in a two-body composition can be less than 80 pixels.
 export const skyExtent = (width,height) => Math.min(80, Math.max(40, .20*Math.min(width,height)));

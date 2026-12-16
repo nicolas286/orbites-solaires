@@ -66,10 +66,16 @@ export class SystemEngine {
     });
   }
 
+  // An intentional wait between draws is not evidence of GPU overload.
+  idle() {
+    this.last = 0;
+  }
+
   adapt(t) {
     const dt = t - this.last;
+    const idle = !this.last;
     this.last = t;
-    if (dt <= 0 || dt > 250) return;
+    if (idle || dt <= 0 || dt > 250) return;
     this.elapsed += dt;
     if (++this.samples < 24) return;
     const mean = this.elapsed / this.samples;
@@ -155,7 +161,7 @@ export class SystemEngine {
     });
   }
 
-  disc(ctx, object, view, ms, settings, dpr) {
+  disc(ctx, object, view, clock, settings, dpr) {
     const { b, x, y, r } = object;
     const pad = discPadding(b);
     const side = Math.min(this.canvas.width, this.canvas.height, Math.ceil(2 * r * pad * dpr * 1.5));
@@ -172,7 +178,7 @@ export class SystemEngine {
       1,
       2 * r * dpr,
       camera,
-      ms,
+      clock,
       settings,
       this.atlasTier,
     );
@@ -200,7 +206,7 @@ export class SystemEngine {
     this.renderer.setViewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  draw({ width, height, view, object, flat, ms, settings, t, reduced = false, slow = false }) {
+  draw({ width, height, view, object, flat, clock, settings, t, reduced = false, slow = false }) {
     if (this.lost) return false;
     if (reduced) settings = { ...settings, quality: "low" };
     const { r, x, y, b } = object;
@@ -259,10 +265,10 @@ export class SystemEngine {
     }
     camera.updateMatrixWorld();
     const segments = detailLevel(diameter, economy, p.dem && this.budget > 0.75);
-    model.update(b, ms, camera, settings, segments);
+    model.update(b, clock, camera, settings, segments);
     this.neighbours.group.visible = !reduced && !flat;
     if (this.neighbours.group.visible)
-      this.neighbours.update(b, camera, focal(height), ms, settings, tier, scale);
+      this.neighbours.update(b, camera, focal(height), clock, settings, tier, scale);
     resources.end(tier, model);
     this.renderer.toneMappingExposure = b.id === 10 ? Math.min(0.95, 0.49 + 0.047 * distance) : 1.05;
     if (b.id === 10 && !economy && fade === 1 && this.bloom) {
