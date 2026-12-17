@@ -86,6 +86,12 @@
         ></canvas>
         <canvas data-f="space" aria-hidden="true" hidden></canvas>
         <canvas data-f="hud" aria-hidden="true"></canvas>
+        <div data-f="terrain-tools" role="group" aria-label="Exploration de la surface" hidden>
+          <button type="button" data-f="surface-atlas" aria-pressed="true" title="Noms des lieux">Atlas</button>
+          <button type="button" data-f="light" hidden>Éclairer</button>
+          <button type="button" data-f="orient" aria-pressed="false" title="Glisser pour orienter la caméra" hidden>Orienter</button>
+          <button type="button" data-f="orbit" hidden>Orbite ↑</button>
+        </div>
         <div data-f="outer-tools" role="group" aria-label="Système solaire externe" hidden>
           <button type="button" data-f="comet-route">Comètes</button>
           <button type="button" data-f="outer-route">Nuage d’Oort ↗</button>
@@ -201,6 +207,7 @@
         <option value="science">Scientifique</option>
       </select></label>
       <label>Tempêtes de poussière<input type="checkbox" name="storms" /></label>
+      <label>Photographies HD<input type="checkbox" name="ctx" checked /></label>
       <label>Panaches simulés<input type="checkbox" name="jets" checked /></label>
       <label>Couleurs accentuées<input type="checkbox" name="enhanced" /></label>
       <label>Nuages et ombres<input type="checkbox" name="clouds" checked /></label>
@@ -298,8 +305,9 @@
         proviennent de New Horizons (NASA, Johns Hopkins APL et SwRI). Le mode scientifique indique les lacunes au sud.
         Les cinq autres surfaces sont simulées en mode immersif.</p>
       <h3>Nuage d’Oort</h3>
-      <p>Choisis « Nuage d’Oort » ou dézoome à nouveau après l’arrêt sur Kuiper.
-        Fais glisser pour tourner autour du nuage. Zoome pour explorer sa partie interne.
+      <p>Choisis « Nuage d’Oort » ou continue à dézoomer au-delà de Kuiper.
+        Fais glisser pour tourner autour du nuage. Zoome vers le centre puis vise
+        l’astre de ton choix à la molette ou avec deux doigts.
         La flèche de retour ramène à Kuiper, le repère central au Système solaire.</p>
       <p>Ce réservoir de comètes est hypothétique. Selon les
         <a href="https://science.nasa.gov/solar-system/oort-cloud/facts/">estimations de la NASA</a>,
@@ -354,7 +362,52 @@
           target="_blank" rel="noopener noreferrer">Blue Marble, NASA Earth Observatory</a>.
         Lune issue du <a href="https://svs.gsfc.nasa.gov/4720/" target="_blank" rel="noopener noreferrer">CGI Moon Kit</a>
         (NASA’s Scientific Visualization Studio, NASA/GSFC, Arizona State University, MIT).
-        Relief martien MOLA, NASA PDS.
+        Relief martien <a href="https://pds-geosciences.wustl.edu/missions/mgs/megdr.html">MGS MOLA MEGDR</a>,
+        NASA PDS Geosciences Node.
+      </p>
+      <p>
+        En vue 3D, le zoom s’arrête à 200 km d’altitude sur tous les astres.
+        Sur Mars et la Lune, vise une région et zoome. Glisse pour te déplacer
+        ou active « Orienter » pour regarder autour de toi (aussi avec Maj).
+        La grille MOLA couvre Mars à 64 pixels par degré, soit environ 930 m à l’équateur.
+        La couleur vient de la carte orbitale. Sur la Lune, le relief provient de LOLA.
+        « Atlas » affiche les noms officiels des lieux selon le zoom. Son réglage est
+        mémorisé par astre. « Noms » masque aussi ces repères.
+        Ces noms proviennent du <a href="https://planetarynames.wr.usgs.gov/GIS_Downloads">Gazetteer
+        of Planetary Nomenclature</a> (UAI / USGS, domaine public).
+      </p>
+      <p>
+        Sur Mars, ouvre les réglages 3D et choisis « Cratère · CTX ». Pour comparer au même
+        endroit, active ou désactive « Photographies HD ».
+        Sur Mars, la couche photo utilise la mosaïque CTX et les index de prise de vue de
+        <a href="https://registry.opendata.aws/mesa-mars-dem/">MESA</a> (Mitchell et coll., MIT,
+        2026, NASA/JPL/MSSS, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+        Le contraste est ajusté entre prises de vue pour atténuer les raccords.
+        Sur la Lune, choisis Copernicus, Tycho ou Tsiolkovskiy dans les réglages 3D.
+        La couche photo utilise <a href="https://doi.org/10.5066/P13URHTW">LROC WAC</a>
+        (NASA/GSFC/Arizona State University/USGS, PDDL 1.0).
+        Les photos sont rééchantillonnées pour ajouter du contraste local à la carte.
+        Autour du site martien « Cratère · CTX », les photos monochromes de la
+        <a href="https://murray-lab.caltech.edu/CTX/">mosaïque CTX V01</a>
+        (NASA/JPL/MSSS/The Murray Lab) précisent les détails du sol. Les lacunes sont
+        complétées avec l’infrarouge diurne <a href="https://doi.org/10.5066/P96FA04Z">THEMIS</a>
+        (NASA/USGS, CC0). Les ombres des images originales peuvent rester visibles.
+      </p>
+      <p>
+        Sur Mars, le relief détaillé utilise des extraits de la grille
+        <a href="https://astrogeology.usgs.gov/search/map/mars_mgs_mola_mex_hrsc_blended_dem_global_200m">HRSC/MOLA v2</a>
+        à 200 m (Fergason, Hare et Laura, 2018, USGS, ESA/DLR/FU Berlin, NASA/GSFC).
+        Les fenêtres découpées, rééchantillonnées en longitude et compressées sont diffusées sous
+        <a href="https://creativecommons.org/licenses/by-sa/3.0/igo/">CC BY-SA 3.0 IGO</a>.
+        À Melas Chasma, le relief stéréo est rééchantillonné à 64 m pour la vue orbitale.
+        Les modèles proviennent de l’USGS sous
+        <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a> ·
+        <a href="https://stac.astrogeology.usgs.gov/api/collections/mro_ctx_controlled_usgs_dtms">CTX</a>
+        (NASA, MSSS, USGS) et
+        <a href="https://stac.astrogeology.usgs.gov/api/collections/mro_hirise_socet_dtms">HiRISE</a>
+        (NASA/JPL-Caltech/UArizona).
+      </p>
+      <p>
         Mosaïques et formes issues des missions MESSENGER, Magellan, Viking,
         Galileo, Voyager, Cassini et Mars Express. Courtesy NASA/JPL-Caltech.
         U.S. Geological Survey, LPI, ESA et NAIF. Certaines cartes de l’atlas proviennent de

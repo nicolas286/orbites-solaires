@@ -10,18 +10,27 @@ import {
 import { basisMatrix } from "../earth/body.js";
 import { qualityLimits } from "../earth/resources.js";
 import { CelestialSky } from "../earth/sky.js";
-import { approach, distanceInRadii, focal } from "../earth/camera.js";
+import { approach, distanceInRadii, focal, fullSky } from "../earth/camera.js";
 import { RenderResources } from "./resources.js";
 import { detailLevel } from "./geometry.js";
 import { byId } from "../astronomy.js";
-import { config, projectedExtent, skyExtent, discPadding } from "./profiles.js";
+import { config, projectedExtent, discPadding } from "./profiles.js";
 import { SolarBloom } from "./star.js";
 import { Neighbours } from "./neighbours.js";
 import { SkyTargets } from "./targets.js";
 import { BeltScene } from "../asteroids/belt.js";
+import { OrbitalSurface, TerrainRenderer } from "../terrain/renderer.js";
+import { PhotoMosaic } from "../terrain/ctx.js";
+import { SurfaceAtlas } from "../terrain/atlas.js";
 
 // Floating origin at the tracked body. No AU-sized translation reaches WebGL.
 export class SystemEngine {
+  atlases = new Map();
+  drawAtlas(ctx,width,height,family){
+    const {key}=this.current.profile.atlas;
+    if(!this.atlases.has(key)) this.atlases.set(key,new SurfaceAtlas(key));
+    this.atlases.get(key).draw(ctx,this,width,height,family);
+  }
   scene = new Scene();
   targets = new SkyTargets();
   sky = new CelestialSky();
@@ -206,7 +215,26 @@ export class SystemEngine {
     this.renderer.setViewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  draw({ width, height, view, object, flat, clock, settings, t, reduced = false, slow = false }) {
+  clearTerrain() {
+    this.terrain?.dispose();
+    this.terrain = null;
+  }
+
+  clearPhotos() {
+    this.photos?.clear();
+    this.photos=null;
+  }
+
+  pausePhotos() {
+    const mosaic=this.photos;
+    if(!mosaic || mosaic.expiry) return;
+    mosaic.pause();
+    mosaic.expiry=setTimeout(()=>{
+      if(this.photos===mosaic) this.clearPhotos();
+    },mosaic.model.economy?3500:8000);
+  }
+
+  draw({ width, height, view, object, flat, clock, settings, t, flight, zoomLog = 0, reduced = false, slow = false }) {
     if (this.lost) return false;
     if (reduced) settings = { ...settings, quality: "low" };
     const { r, x, y, b } = object;
@@ -219,20 +247,24 @@ export class SystemEngine {
     const resources = this.resources;
     resources.begin(tier);
     const model = this.primary(b, tier);
+    if (this.photos && (this.photos.model!==model || flat || !settings.ctx)) this.clearPhotos();
+    if (this.terrain && (this.terrain.model !== model || flat)) this.clearTerrain();
+    else if (this.terrain?.flight && !flight) this.terrain.leaveFlight();
     if (this.current !== model) {
       this.current?.group.removeFromParent();
       this.current = model;
       this.scene.add(model.group);
     }
     const maps = resources.maps;
-    const ready = maps.bind(p, model.uniforms, tier, diameter, reduced && b.id === 399, slow);
+    const ready = maps.bind(p, model.uniforms, tier, diameter, reduced && b.id === 399, true);
     this.degraded = [...maps.pinned].some(url => url.endsWith(".webp") && maps.failed.has(url));
     if (p.model && !resources.spheres.shapes.has(b.number)) return false;
     if (!ready) return false;
     // Async compilation is an optimization. If the driver never reports
     // completion, let Three perform the normal first draw and shader checks.
     if (!slow && (!resources.ready(model.group) || !resources.ready(this.sky))) return false;
-    const fade = flat ? 0 : Math.min(1, Math.max(0, (projectedExtent(b, r) - 22) / (skyExtent(width,height)-22)));
+    const end=fullSky(width,height,b), start=Math.min(22,end*.5);
+    const fade = flat ? 0 : Math.min(1, Math.max(0, (projectedExtent(b,r)-start)/(end-start)));
     this.sky.update(fade, scale, economy, !!(b.id === 10 && !economy && fade === 1 && this.bloom), maps);
     this.renderer.setClearColor(0x040913, fade);
     if (
@@ -245,7 +277,8 @@ export class SystemEngine {
     // Inside the annulus the nearest ice grains can be much closer than
     // the planet. A planet-only near plane would clip the entire local patch.
     const nearRings = p.rings && distance < p.rings[1] + 0.25;
-    camera.near = nearRings ? 0.0005 : Math.max(0.0005, (distance - (p.extent || 1)) * 0.1);
+    camera.near = nearRings ? 0.0005 : Math.max(.00001, (distance - (p.extent || 1)) * 0.1);
+    if (flight) camera.near = Math.max(.000003, (distance-1)*.025);
     // A moon inside an annulus shares its parent's uncompressed depth.
     // From Pan the far side of the rings is nearly 20,000 moon radii away.
     camera.far = p.smallMoon ? 30000 : 500;
@@ -258,7 +291,7 @@ export class SystemEngine {
     camera.setViewOffset(width, height, width / 2 - x, height / 2 - y, width, height);
     camera.position.fromArray(view.fwd).multiplyScalar(distance);
     camera.quaternion.setFromRotationMatrix(basisMatrix([view.right, view.up, view.fwd]));
-    if (!flat) {
+    if (!flat && !flight && !p.atlas) {
       const { pitch, angle } = approach(distance);
       camera.position.applyAxisAngle(new Vector3(...view.right), angle - pitch);
       camera.rotateX(angle);
@@ -266,19 +299,43 @@ export class SystemEngine {
     camera.updateMatrixWorld();
     const segments = detailLevel(diameter, economy, p.dem && this.budget > 0.75);
     model.update(b, clock, camera, settings, segments);
+    // Let the driver link both terrain programs during orbital approach.
+    // Regional elevation is fetched only below the survey's LOD threshold.
+    if (p.atlas && !flat && (distance<5 || flight) && !this.terrain)
+      this.terrain = b.id===499 ? new TerrainRenderer(model,this.renderer,resources) : new OrbitalSurface(model);
+    this.terrain?.planet?.stereo.update(model,camera,(distance-1)*p.radius);
+    if (flight) {
+      this.terrain.flight = flight;
+      this.terrain.update(camera, distance);
+      if (flight.ready && settings.atmosphere && !flight.night && distance < 1.004)
+        this.sky.visible = false;
+      camera.updateMatrixWorld();
+      model.uniforms.sunlight.value.copy(model.uniforms.toSun.value).transformDirection(camera.matrixWorldInverse);
+    }
+    const altitude=(distance-1)*p.radius;
+    const approaching=zoomLog>.02 && (distanceInRadii(height,r*Math.exp(zoomLog))-1)*p.radius<2000;
+    if (model.uniforms.ctxBlend && settings.ctx && !flat && (altitude<2000 || (approaching && altitude<3200))) {
+      this.photos ??= new PhotoMosaic(model,resources.invalidate);
+      this.photos.update(camera,altitude,approaching,Math.abs(zoomLog)>.02);
+    } else this.pausePhotos();
     this.neighbours.group.visible = !reduced && !flat;
     if (this.neighbours.group.visible)
       this.neighbours.update(b, camera, focal(height), clock, settings, tier, scale);
     resources.end(tier, model);
     this.renderer.toneMappingExposure = b.id === 10 ? Math.min(0.95, 0.49 + 0.047 * distance) : 1.05;
+    // Recover highlights in the lunar highlands independently of tile arrival.
+    if (b.id===301) this.renderer.toneMappingExposure*=.72+.28*Math.min(1,altitude/2000);
     if (b.id === 10 && !economy && fade === 1 && this.bloom) {
       this.bloom.render(this.renderer, this.scene, camera, r);
     } else this.renderer.render(this.scene, camera);
+    this.sky.visible = true;
     if (!flat) this.targets.update(camera, width, height, b, model, this.neighbours);
     return true;
   }
 
   release() {
+    this.clearPhotos();
+    this.clearTerrain();
     this.belt?.dispose();
     this.belt = null;
     this.targets = new SkyTargets();

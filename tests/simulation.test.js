@@ -46,6 +46,8 @@ test("83 profils • axes, orbites rétrogrades et rotation synchrone", () => {
       if (b.moon && !p.tumble) near(dot(x, b.rel) / len(b.rel), -1);
       const limit = maxScale(800, p);
       near(distanceInRadii(800, limit * p.radius), 1 + p.clearance);
+      assert.ok(p.altitudeRadius >= p.radius, b.name);
+      near(distanceInRadii(800,limit*p.radius)*p.radius-p.altitudeRadius,200);
     }
   }
   assert.ok(byId[801].orbit.N[2] < 0);
@@ -207,7 +209,8 @@ test("Direct • la cadence dépend du déplacement apparent près de la surface
   const height = 900;
   assert.ok(surfaceDelay(earth, height, 350 / radius, true) > 1000);
   const nearEarth = surfaceDelay(earth, height, maxScale(height), true);
-  assert.ok(nearEarth >= 1000 / 30 && nearEarth < 200);
+  // At 200 km the quarter-pixel budget is about 313 ms at this resolution.
+  assert.ok(nearEarth > 300 && nearEarth < 325);
   const venus = byId[299], zoom = maxScale(height, config(venus));
   assert.ok(surfaceDelay(venus, height, zoom, true) < surfaceDelay(venus, height, zoom, false));
 });
@@ -225,7 +228,7 @@ test("Caméra • passages aux pôles, vues opposées, inertie et altitude minim
   const startTime = motion.last;
   for (let i = 1; i < 150; i++) motion.update(view, startTime + i * 17, 700, false, false);
   near(view.z, maxScale(700));
-  near((distanceInRadii(700, view.z * radius) - 1) * radius, 60);
+  near((distanceInRadii(700, view.z * radius) - 1) * radius, 200);
   for (const d of [1.01, 1.04, 1.2, 1.6, 2.3, 5, 120]) {
     const { angle, pitch, range } = approach(d);
     assert.ok(range > 0 && pitch < Math.asin(1 / d));

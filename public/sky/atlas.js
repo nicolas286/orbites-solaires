@@ -12,7 +12,10 @@ export class AtlasSky {
   draw(ctx, frame, dpr) {
     const {width,height,right,up,fwd,f} = frame;
     const {preview,stars} = skyData;
-    const key = [width,height,dpr,f,...right,...up,!!preview,!!stars].join();
+    // Geographic camera transforms can change the last bits of the axes
+    // on every zoom step, even with no visible angular motion.
+    const axes = [...right,...up].map(x=>Math.round(x*1e6));
+    const key = [width,height,dpr,f,...axes,!!preview,!!stars].join();
     if (key !== this.key) {
       this.key = key;
       if (this.layer?.canvas.width !== Math.round(width*dpr) ||

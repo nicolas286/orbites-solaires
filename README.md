@@ -6,7 +6,11 @@ Carte interactive en français du Soleil, des huit planètes, de quarante-cinq s
 
 ## Explorer
 
-- Choisir **Nuage d’Oort** ou dézoomer une nouvelle fois après l’arrêt sur Kuiper. Le bouton **Comètes** recadre la carte sur les trajectoires de Halley, Hale-Bopp et Bernardinelli–Bernstein. Voir les [données et limites](docs/oort.md).
+- Le zoom 3D s’arrête à **200 km d’altitude** sur chaque astre. Sur Mars et la Lune, viser une région pour examiner le relief MOLA ou LOLA. Le bouton **Atlas** affiche ou masque les noms officiels selon le zoom, avec une préférence propre à chaque astre. Voir les [commandes, sources et limites](docs/terrain-mars.md).
+- Les réglages 3D de la Lune proposent Copernicus, Tycho et Tsiolkovskiy. `npm run cache:moon` prépare les aperçus mondiaux LROC WAC. `npm run cache:moon-sites` prépare les photos fines autour des cinq vues lunaires. Les autres photos fines sont calculées à la demande.
+- Pour essayer les photos de Valles Marineris, ouvrir les réglages 3D de Mars et sélectionner **Cratère · CTX**. La case **Photographies HD** permet de comparer avec la carte d’origine. Le serveur local charge le relief HRSC/MOLA mondial de Mars et les photos CTX et LROC à la demande. `npm run cache:terrain` prépare les aperçus CTX corrigés, leurs index et le relief martien en local (environ 4 Go hors Git). Pour rester hors ligne, définir `ORBITES_OFFLINE=1` avant `npm run dev`. Voir [les niveaux de détail et le cache](docs/terrain-mars.md).
+
+- Dézoomer en continu au-delà de Kuiper pour rejoindre le **Nuage d’Oort**. Le bouton **Comètes** recadre la carte sur les trajectoires de Halley, Hale-Bopp et Bernardinelli–Bernstein. Voir les [données et limites](docs/oort.md).
 
 - Toucher le nom de l’une des deux ceintures sur la carte générale. Dans la ceinture de Kuiper, choisir **Pluton** puis toucher Pluton ou Charon pour le voir en 3D. Sur Pluton, choisir **Sputnik Planitia** dans les réglages. L’option **Éclairage pédagogique** permet d’examiner la région quand il y fait nuit. Voir les [données et limites](docs/kuiper.md).
 

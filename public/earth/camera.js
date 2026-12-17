@@ -1,6 +1,6 @@
 import { clamp, cross, unit, plus, mul, minus, len, dot, RAD, DAY } from "../astronomy.js";
 import { radius, sunDirection } from "./orientation.js";
-import { basis, config, pole } from "../system/profiles.js";
+import { basis, config, pole, skyExtent, projectedExtent } from "../system/profiles.js";
 
 const halfFov = 20 * RAD;
 export const focal = (height) => height / (2 * Math.tan(halfFov));
@@ -17,14 +17,25 @@ export function surfaceDelay(body, height, scale, atmosphere) {
   const p = config(body);
   const rotation = p.spin?.[3] ?? 360 / (p.tumble || body.rot || body.period || Infinity);
   const rate = body.id === 299 && atmosphere ? 90 : Math.abs(rotation);
-  const { range } = approach(distanceInRadii(height, scale * p.radius));
+  const distance=distanceInRadii(height,scale*p.radius);
+  const range=p.atlas ? distance-1 : approach(distance).range;
   const pixelsPerMs = focal(height) * rate * RAD / (DAY * range);
   return Math.max(1000 / 30, .25 / pixelsPerMs);
 }
 
-export function maxScale(height, profile = { radius, clearance: 60 / radius }) {
+export function maxScale(height, profile = config({id:399})) {
   const minDistance = 1 + profile.clearance;
   return focal(height) / Math.sqrt(minDistance ** 2 - 1) / profile.radius;
+}
+
+// Some small nuclei never reach the usual atlas/3D thresholds at 200 km.
+export function maxRadius(height, body) {
+  const p=config(body);
+  return maxScale(height,p)*p.radius;
+}
+
+export function fullSky(width,height,body) {
+  return Math.min(skyExtent(width,height),projectedExtent(body,maxRadius(height,body))*.85);
 }
 
 // Pitch towards the horizon and slide the observer along the same meridian
@@ -154,7 +165,7 @@ export class OrbitMotion {
 
   drag(view, dx, dy, height, reduced) {
     const distance = distanceInRadii(height, view.z * (this.profile?.radius || radius));
-    const { angle, range } = approach(distance);
+    const { angle, range } = this.profile?.atlas ? {angle:0,range:distance-1} : approach(distance);
     const sensitivity = Math.min(1 / (height * 0.28), range / focal(height));
     const yaw = -dx * sensitivity,
       pitch = (dy * sensitivity) / Math.cos(angle);

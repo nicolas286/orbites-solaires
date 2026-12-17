@@ -1,16 +1,17 @@
 import { noise } from "./noise.js";
 
-export const terrain =
-  noise +
-  /* glsl */ `
+export const elevationMap = /* glsl */ `
 uniform sampler2D heightMap;
 uniform vec2 texel, elevation;
-uniform bool scientific;
-uniform float rough;
 float dem(vec2 st) {
   vec2 rg=textureLod(heightMap,st,0.).rg;
   return mix(elevation.x,elevation.y,dot(rg,vec2(4080.,15.)/4095.));
 }
+`;
+
+export const terrain = noise + elevationMap + /* glsl */ `
+uniform bool scientific;
+uniform float rough;
 float altitude(vec3 n,vec2 st) {
   #ifdef DEM
     return dem(st);

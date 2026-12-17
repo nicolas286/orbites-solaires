@@ -13,7 +13,7 @@ Les largeurs indiquent les fichiers locaux, 2K, 4K et 8K correspondant à 2 048,
 | 301 Lune | NASA SVS, LROC WAC 8K | LOLA 4K, normales dérivées et déplacement. Les hautes latitudes incorporent l’albédo laser. |
 | 699 Saturne | Solar System Scope 4K, anneaux 4 096 × 4 | Bandes, advection et modulation hexagonale au nord. Division de Cassini renforcée. Particules locales agrandies. |
 | 599 Jupiter | Solar System Scope 4K | Deux couches, jets zonaux et tourbillons. La position de la Grande Tache rouge est celle de cette carte. |
-| 499 Mars | Solar System Scope 8K | MOLA 4K. Calottes de la carte, brume et poussières optionnelles simulées. |
+| 499 Mars | Solar System Scope 8K, CTX à la demande et détails régionaux CTX / THEMIS | MOLA 4K en orbite, [terrain MOLA 64 px/°, HRSC/MOLA mondial sur serveur local et stéréo CTX / HiRISE à Melas](terrain-mars.md) au zoom. Calottes de la carte, brume et poussières optionnelles simulées. |
 | 10 Soleil | Solar System Scope 4K | Convection, taches, filaments, arcs et couronne synthétiques, sans activité mesurée en direct. |
 | 199 Mercure | USGS MESSENGER 4K | DEM MDIS 4K, masque des vides, teinte chaude en immersion. Rotation moyenne en résonance 3:2. |
 | 299 Vénus | USGS Magellan 4K, voile Solar System Scope 4K | Radar avec masque, couleur interprétée. Deux couches nuageuses, superrotation d’environ quatre jours et rotation solide rétrograde. |

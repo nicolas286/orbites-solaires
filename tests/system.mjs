@@ -162,7 +162,7 @@ try {
     for (const [index, site] of config(byId[id]).sites.entries()) {
       const before = await p.evaluate(() => window.counters.instances);
       await control("settings").click();
-      await p.getByRole("button", { name: site[0] }).click();
+      await p.locator("#landmarks").getByRole("button", { name: site[0], exact:true }).click();
       await p.waitForTimeout(340);
       await shot(id + "-site-" + index);
       if (config(byId[id]).rings && index === 0) {

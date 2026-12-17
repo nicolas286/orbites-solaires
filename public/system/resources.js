@@ -76,7 +76,7 @@ export class RenderResources {
   anticipate(body, diameter, tier) {
     const profile = config(body);
     if (!profile.model) this.spheres.prepare(detailLevel(diameter, tier === 2, profile.dem));
-    this.maps.bind(profile, null, tier, diameter);
+    this.maps.bind(profile, null, tier, diameter, false, true);
   }
 
   begin(tier) {

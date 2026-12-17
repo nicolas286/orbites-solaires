@@ -147,6 +147,8 @@ export class SystemView {
 
   draw(frame) {
     let visible = false;
+    if (!frame && this.engine?.terrain) this.engine.clearTerrain();
+    if (!frame && this.engine?.photos) this.engine.pausePhotos();
     if (frame) {
       clearTimeout(this.releaseTimer);
       this.releaseTimer = null;
@@ -185,7 +187,7 @@ export class SystemView {
     const id = visible ? String(frame.object.b.id) : "";
     if (this.canvas.dataset.body !== id) this.canvas.dataset.body = id;
     setHidden(this.button, !visible);
-    if (visible) this.describe(frame.object.b);
+    if (visible) this.describe(frame.object.b, frame.object.b.id===499 && frame.flight?.ready ? frame.flight.local ? "melas" : "mars" : "");
     setHidden(this.info, !visible || !this.info.textContent);
     const degraded = frame && this.engine?.degraded;
     const status = frame
@@ -297,13 +299,16 @@ export class SystemView {
     ctx.restore();
   }
 
-  describe(b) {
+  describe(b, terrain) {
     const p = config(b),
       s = this.settings,
       science = s.mode === "science";
     const dark = this.engine.current?.eclipsed;
     const fragments = !!p.rings && this.engine.current?.rings?.particles?.group.visible;
-    const state = [p.id, science, s.atmosphere, s.jets, s.storms, s.enhanced, dark, s.fillLight, fragments, s.literal].join();
+    const surveys=this.engine.terrain?.planet?.stereo;
+    const relief=surveys?.local.area.w>0 ? "CTX / HiRISE" : surveys?.regional.area.w>0 ? "HRSC" : "";
+    const photos=this.engine.photos?.active && (this.engine.photos.regional ? 'regional' : 'global');
+    const state = [p.id, science, s.atmosphere, s.jets, s.storms, s.enhanced, dark, s.fillLight, fragments, s.literal, terrain, photos, relief].join();
     if (state === this.description) return;
     this.description = state;
     const companion = b.moon ? byId[b.parent] : b.sats.length === 1 ? b.sats[0] : null;
@@ -315,6 +320,7 @@ export class SystemView {
       jets: p.jets,
       enhanced: p.family === "iceGiant",
       storms: b.id === 499,
+      ctx: !!p.atlas,
       mode: b.id !== 399 && b.id !== 10,
       fillLight: b.id !== 10,
     };
@@ -377,7 +383,12 @@ export class SystemView {
         parts.push(science ? "Hachures · données absentes" : "Zones manquantes reconstruites");
       if (p.coverage === "lroc")
         parts.push(science ? "Pôles bleutés · albédo laser" : "LROC · relief LOLA");
-      if (science && p.coverage === "atlas" && b.id !== 399) parts.push("Carte illustrative");
+      if (photos && b.id===301) parts.push("WAC HD");
+      else if (photos) parts.push(photos==="regional" ? "MOLA + CTX / THEMIS · Couleur indicative" : "MOLA + CTX · Couleur indicative");
+      else if (terrain==="mars") parts.push("MOLA · Carte illustrative");
+      else if (terrain) parts.push(science ? "CTX + HiRISE · Hachures sur les lacunes interpolées" : "CTX + HiRISE · Couleur simulée");
+      else if (science && p.coverage === "atlas" && b.id !== 399) parts.push("Carte illustrative");
+      if (relief) parts.push("Relief " + relief);
       if (!science && p.jets && s.jets) parts.push("Jets simulés");
       if (!science && b.id === 499 && s.storms && s.atmosphere) parts.push("Poussière simulée");
       if (p.family === "iceGiant" && s.enhanced) parts.push("Couleurs accentuées");

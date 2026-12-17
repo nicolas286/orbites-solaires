@@ -1,8 +1,8 @@
 # Le nuage d’Oort et les comètes
 
-## Deux échelles
+## Zoom continu
 
-Un dézoom continu s’arrête sur la ceinture de Kuiper. Une nouvelle impulsion après cet arrêt, le bouton **Nuage d’Oort** ou le sélecteur ouvre la vue lointaine. Faire glisser pour tourner, pincer ou utiliser la molette pour se rapprocher. Le repère central revient à la carte générale. **Comètes** recadre les trois objets sur leur position à la date courante.
+Un dézoom continu traverse la ceinture de Kuiper et rejoint le nuage. Faire glisser pour tourner, pincer ou utiliser la molette pour se rapprocher. Viser un astre dès qu’il devient identifiable pour le suivre pendant la descente. Le repère central revient à la carte générale. **Comètes** recadre les trois objets sur leur position à la date courante.
 
 Les [estimations de la NASA](https://science.nasa.gov/solar-system/oort-cloud/facts/) situent le bord interne entre 2 000 et 5 000 ua, le bord externe entre 10 000 et 100 000 ua. Orbites retient les deux extrêmes pour illustrer l’étendue possible en projection orthographique linéaire. Les deux limites restent incertaines.
 

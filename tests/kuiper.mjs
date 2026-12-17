@@ -102,8 +102,7 @@ try {
   await field("less").click();
   await page.waitForFunction(async()=> (await import("/astronomy.js")).activeBodies.some(b=>b.tno));
   await shot("wide");
-  // Fully zoom out off centre from different selections. Check the actual
-  // points and label as well as the six positions in the simulation.
+  // Cross the belt off centre, then continue out to Oort in the same gesture.
   await page.evaluate(()=>{
     const rect=CanvasRenderingContext2D.prototype.fillRect;
     CanvasRenderingContext2D.prototype.fillRect=function(...args){
@@ -115,9 +114,12 @@ try {
     await choose(id);
     if(id===901) await page.waitForSelector('[data-f=space][data-body="901"]');
     await page.mouse.move(308,350);
-    for (let i=0;i<18;i++) await page.mouse.wheel(0,320);
-    await page.waitForTimeout(300);
     await page.evaluate(()=>{window.kuiper=null;window.points=0});
+    for (let i=0;i<24;i++) {
+      await page.mouse.wheel(0,320);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      if (await page.evaluate(()=>window.kuiper && window.points>1000)) break;
+    }
     await field("speed").selectOption("3600");
     await page.waitForFunction(async()=>{
       const {activeBodies}=await import("/astronomy.js");
@@ -125,6 +127,8 @@ try {
     });
     await field("speed").selectOption("0");
     await shot("out-"+id);
+    for (let i=0;i<6;i++) await page.mouse.wheel(0,320);
+    await page.waitForFunction(()=>document.querySelector('[data-f=body]').value==="oort");
   }
   assert.equal(requests.length,2);
   assert.deepEqual(errors,[]);

@@ -105,10 +105,10 @@ try {
     await tap(field("home"));
     await field("outer-route").waitFor();
     assert.equal(await field("body").inputValue(),"kuiper");
-    await tap(field("less"));
-    await page.waitForTimeout(850);
-    await tap(field("less"));
-    assert.equal(await field("body").inputValue(),"oort");
+    // The full logarithmic gesture crosses the empty interval without
+    // releasing the wheel at Kuiper or snapping to a preset cloud view.
+    for (let i=0;i<4;i++) await tap(field("less"));
+    await page.waitForFunction(()=>document.querySelector('[data-f=body]').value==="oort");
     await page.waitForFunction(()=>document.querySelector('[data-f=outer-route]').textContent.includes("Kuiper"));
     await field("comet-route").waitFor();
     await field("map").click({position:{x:box.width/2,y:box.height/2}});

@@ -1,5 +1,8 @@
 import {
+  Box2,
   CompressedTexture,
+  DataTexture,
+  Vector2,
   Texture,
   TextureLoader,
   RGB_ETC2_Format,
@@ -33,6 +36,47 @@ async function loadImage(url, signal) {
 function release(texture) {
   texture.dispose();
   texture.image?.close?.();
+  texture.heightImage?.close();
+}
+
+// Keep the previous LOD bound until every row and mip level is ready.
+// The decoded bitmap has already been vertically oriented by loadImage.
+// Allocate immutable storage once and submit at most 4 MiB per frame.
+function uploadSlice(renderer,job) {
+  const {texture}=job;
+  const {width,height}=texture.image;
+  if(width*height<=2048*1024 || texture.flipY || texture.isCompressedTexture){
+    renderer.initTexture(texture);
+    return texture;
+  }
+  if(!job.target){
+    const dest=job.target=new DataTexture(null,width,height);
+    for(const key of ["wrapS","wrapT","magFilter","minFilter","anisotropy","colorSpace"])
+      dest[key]=texture[key];
+    dest.generateMipmaps=true;
+    dest.source.dataReady=false;
+    dest.needsUpdate=true;
+    renderer.initTexture(dest);
+    job.row=0;
+  }
+  const start=job.row;
+  const end=Math.min(height,start+Math.max(1,Math.floor(1048576/width)));
+  job.target.generateMipmaps=end===height;
+  renderer.copyTextureToTexture(texture,job.target,
+    new Box2(new Vector2(0,start),new Vector2(width,end)),new Vector2(0,start));
+  job.row=end;
+  if(end<height) return null;
+  // Picking samples the original DEM on the CPU, even after the GPU upgrade.
+  if (job.url.includes("-dem-")) {
+    job.target.heightImage = texture.image;
+    texture.dispose();
+  } else release(texture);
+  return job.target;
+}
+
+function discard(job){
+  job.target?.dispose();
+  release(job.texture);
 }
 
 async function loadETC(url, signal) {
@@ -133,11 +177,19 @@ export class MapCache {
     if (this.uploadFrame || !this.queue.length) return;
     this.uploadFrame = requestAnimationFrame(() => {
       this.uploadFrame = 0;
-      const { ticket, texture, url, etc } = this.queue.shift();
-      if (ticket.signal.aborted) release(texture);
+      // Prioritise previews and the first usable map over ongoing HD upgrades.
+      const first=this.queue.findIndex(({texture:{image}})=>image.width*image.height<=2048*1024);
+      const [job]=this.queue.splice(Math.max(0,first),1);
+      const { ticket, url, etc }=job;
+      if (ticket.signal.aborted) discard(job);
       else {
         try {
-          this.renderer.initTexture(texture);
+          const texture=uploadSlice(this.renderer,job);
+          if(!texture){
+            this.queue.push(job);
+            this.schedule();
+            return;
+          }
           const { width, height } = texture.image;
           const cost = etc ? 1400000 : Math.ceil(5.34 * width * height);
           this.items.set(url, { texture, cost });
@@ -145,7 +197,7 @@ export class MapCache {
           this.pending.delete(url);
           this.invalidate();
         } catch {
-          release(texture);
+          discard(job);
           this.fail(url);
         }
       }
@@ -221,9 +273,9 @@ export class MapCache {
       ticket.abort();
       this.pending.delete(url);
     }
-    this.queue = this.queue.filter(({ ticket, texture }) => {
-      if (!ticket.signal.aborted) return true;
-      release(texture);
+    this.queue = this.queue.filter(job => {
+      if (!job.ticket.signal.aborted) return true;
+      discard(job);
       return false;
     });
     if (!this.queue.length && this.uploadFrame) {

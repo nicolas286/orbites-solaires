@@ -166,6 +166,7 @@ canvas.selectable:not(.dragging) {
   text-shadow: 0 1px 5px #000;
   pointer-events: none;
 }
+[data-f="terrain-tools"],
 [data-f="outer-tools"],
 [data-f="belt-tools"] {
   position: absolute;
@@ -174,6 +175,7 @@ canvas.selectable:not(.dragging) {
   display: flex;
   gap: 5px;
 }
+[data-f="terrain-tools"] button,
 [data-f="outer-tools"] button,
 [data-f="belt-tools"] button {
   background-color: #0c1928eb;
@@ -183,12 +185,18 @@ canvas.selectable:not(.dragging) {
   padding: 0 11px;
   min-height: 36px;
 }
+[data-f="terrain-tools"] button:is([aria-pressed=true], :hover),
 [data-f="outer-route"],
 [data-f="belt-tools"] button:is([aria-pressed=true], :hover), [data-f="travel"] {
   color: var(--aqua);
   border-color: #417b79;
 }
+[data-f="terrain-tools"] { top: 43px; }
 @media (max-width: 760px) {
+  [data-f="terrain-tools"] { right: 9px; top: 44px; }
+  [data-f="terrain-tools"] button { font-size: 12px; padding: 0 9px; }
+  [data-f="terrain-tools"] { max-width: calc(100% - 18px); flex-wrap: wrap; justify-content: flex-end; }
+  [data-f="terrain-tools"]:not([hidden]) ~ [data-f="source"] { top: 83px; }
   [data-f="outer-tools"] { top: 39px; right: 10px; }
   [data-f="outer-tools"] button { font-size: 12px; padding: 0 8px; }
   [data-f="belt-tools"] { top: 41px; right: 6px; left: 6px; justify-content: center; }

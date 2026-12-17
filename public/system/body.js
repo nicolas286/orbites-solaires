@@ -1,3 +1,4 @@
+import {stereoUniforms} from "../terrain/stereo.js";
 import {
   AdditiveBlending,
   BackSide,
@@ -21,6 +22,8 @@ import { jets } from "./jets.js";
 import { cometActivity } from "./comet.js";
 import { totalEclipse, updateLight } from "./eclipses.js";
 import { updateSphere } from "./geometry.js";
+import { photoBodies } from "../terrain/photo-grid.js";
+import { photoUniforms } from "../terrain/ctx.js";
 
 export function lightUniforms() {
   return {
@@ -43,6 +46,7 @@ export class Body {
     const star = p.family === "star";
     const defines = { BODY: p.model ? 2000000 : p.smallMoon ? 0 : p.id, [p.style.toUpperCase()]: 1 };
     if (p.smallMoon) defines.SMALL_MOON = 1;
+    if (photoBodies[p.id] && !secondary) defines.CTX = 1;
     if (p.model) defines.MEASURED_SHAPE = 1;
     if (p.dem) defines.DEM = 1;
     if (p.rings) defines.RINGS = 1;
@@ -65,6 +69,7 @@ export class Body {
       rough: p.relief,
       gain: p.gain,
       polar,
+      patchCenter: new Vector3(),
       tint: new Color(p.color),
       haze: new Color(p.atmosphere || 0),
       limits: new Vector2(...(p.rings || [0, 0])),
@@ -82,6 +87,8 @@ export class Body {
       enhanced: false,
     };
     this.uniforms = { ...lightUniforms() };
+    if (p.id===499 && !secondary) Object.assign(this.uniforms,stereoUniforms());
+    if (defines.CTX) Object.assign(this.uniforms,photoUniforms());
     for (const [key, value] of Object.entries(values)) this.uniforms[key] = { value };
     this.spheres = spheres;
     this.geometry = spheres.get(96);

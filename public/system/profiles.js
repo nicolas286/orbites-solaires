@@ -8,6 +8,7 @@ import { earthBasis, j2000, north, radius, flattening } from "../earth/orientati
 
 // Radii in km. A spin is [right ascension, declination, W0, degrees per day].
 // A DEM is [minimum km, maximum km, finest width]. No artificial exaggeration.
+export const minAltitudeKm = 200;
 const profiles = {};
 function profile(id, family, options = {}) {
   const b = bodies.find((body) => body.id === id);
@@ -24,16 +25,20 @@ function profile(id, family, options = {}) {
     relief: 0.001,
     style: "rock",
     atmosphere: null,
-    clearance: 0.015,
     coverage: "mosaic",
     ...options,
   };
+  // Use the outer envelope on elongated bodies. Haumea's long axis alone
+  // extends more than 200 km beyond its mean radius.
+  p.altitudeRadius = p.radius*Math.max(1,p.extent || 1,...p.shape);
+  p.clearance = (p.altitudeRadius-p.radius+minAltitudeKm)/p.radius;
   p.ringSystem = ringProfile(id, p.radius);
   p.rings = p.ringSystem?.limits ?? null;
   if (p.ringSystem) p.sites = [["Survol des anneaux"], ...(p.sites ?? [])];
   profiles[id] = p;
 }
 profile(301, "rockyMoon", {
+  atlas: {key:"moon", limit:.24, relief:"LOLA"},
   dem: [-11, 12, 4096],
   maxMap: 8192,
   gain: 1.55,
@@ -41,6 +46,9 @@ profile(301, "rockyMoon", {
   sites: [
     ["Face visible", 0, 0],
     ["Face cachée", 180, 0],
+    ["Copernicus", -20.0786, 9.6209, {path:"wac"}],
+    ["Tycho", -11.2153, -43.2958, {path:"wac"}],
+    ["Tsiolkovskiy", 128.9715, -20.3789, {path:"wac"}],
   ],
 });
 profile(699, "gas", {
@@ -61,7 +69,9 @@ profile(599, "gas", {
   coverage: "atlas",
   sites: [["Grande Tache rouge", -48.24, -20.16]],
 });
+// Equirectangular metres, east and north. Tile offsets grow south.
 profile(499, "terrestrial", {
+  atlas: {key:"mars", limit:.12, relief:"MOLA"},
   spin: [317.68, 52.89, 176.63, 350.891982],
   radius: 3396.19,
   polar: 3376.2,
@@ -72,6 +82,7 @@ profile(499, "terrestrial", {
   sites: [
     ["Olympus Mons", -133.8, 18.65],
     ["Valles Marineris", -70, -11.5],
+    ["Cratère · CTX", -63.60, -17.63, {path:"ctx"}],
   ],
 });
 profile(10, "star", {
@@ -97,7 +108,6 @@ profile(299, "terrestrial", {
 profile(399, "earth", {
   radius,
   polar: radius * (1 - flattening),
-  clearance: 60 / radius,
   coverage: "atlas",
 });
 profile(799, "iceGiant", {
@@ -118,7 +128,7 @@ for (const [id, r] of [
   [401, 11.08],
   [402, 6.2],
 ]) {
-  profile(id, "irregular", { dem: [-r * 0.45, r * 0.45, id === 401 ? 512 : 256], clearance: 0.46 });
+  profile(id, "irregular", { dem: [-r * 0.45, r * 0.45, id === 401 ? 512 : 256] });
 }
 profile(501, "rockyMoon", { style: "sulfur", jets: true, maxMap: 4096 });
 profile(502, "icyMoon", { style: "fissures", color: "#cdc2a8", maxMap: 4096, coverage: "masked" });
@@ -127,7 +137,6 @@ profile(504, "icyMoon", { style: "basins", gain: 1.38, maxMap: 4096, coverage: "
 profile(601, "icyMoon", {
   style: "herschel",
   shape: [1.048, 0.962, 0.992],
-  clearance: 0.07,
   sites: [["Herschel", -111.8, 1.4]],
 });
 profile(602, "icyMoon", {
@@ -135,7 +144,6 @@ profile(602, "icyMoon", {
   gain: 1.65,
   jets: true,
   shape: [1.018, 0.985, 1],
-  clearance: 0.03,
 });
 profile(603, "icyMoon", { style: "rift", gain: 1.28 });
 profile(604, "icyMoon", { style: "wisps", gain: 1.23 });
@@ -145,17 +153,15 @@ profile(606, "icyMoon", {
   radar: true,
   atmosphere: "#ffa440",
   coverage: "masked",
-  clearance: 0.065,
   sites: [["Mers du Nord", -52, 76]],
 });
 profile(607, "irregular", {
   style: "sponge",
   shape: [1.335, 0.76, 0.98],
-  clearance: 0.42,
   relief: 0.05,
   tumble: 13,
 });
-profile(608, "icyMoon", { style: "ridge", relief: 0.012, clearance: 0.032 });
+profile(608, "icyMoon", { style: "ridge", relief: 0.012 });
 for (const [i, style] of ["fissures", "basins", "rift", "basins", "cliffs"].entries())
   profile(701 + i, "icyMoon", {
     style,
@@ -176,7 +182,6 @@ profile(802, "irregular", {
   style: "basins",
   maxMap: 0,
   shape: [1.09, 0.93, 0.99],
-  clearance: 0.13,
   relief: 0.024,
   tumble: 0.483,
 });
@@ -187,7 +192,7 @@ for (const b of additions) {
   const shape = b.approximateShape;
   const extent = Math.max(...shape)*1.06;
   profile(b.id, "irregular", {
-    shape, extent, clearance: extent-.96, tumble:b.rot, relief:.032,
+    shape, extent, tumble:b.rot, relief:.032,
     gain:1.28, style:"basins", maxMap:0, coverage:"unknown", smallMoon:true,
   });
 }
@@ -195,7 +200,7 @@ for (const b of additions) {
 for (const b of comets) {
   const extent = Math.max(...b.shape) * 1.07;
   profile(b.id, "comet", {
-    shape:b.shape, extent, clearance:extent-.96, tumble:b.rot,
+    shape:b.shape, extent, tumble:b.rot,
     maxMap:0, coverage:"unknown", style:"comet", relief:.058, color:"#706a64",
     gain:1.21, seed:(b.id % 10000) * .0713,
   });
@@ -205,7 +210,7 @@ for (const b of transNeptunians) {
   const shape = b.number === 136108 ? [1161/b.r, 513/b.r, 852/b.r] : [1,1,1];
   const extent = Math.max(...shape);
   profile(b.id, "transneptunian", {
-    shape, extent, clearance: extent-.97, tumble:b.rot, maxMap:0,
+    shape, extent, tumble:b.rot, maxMap:0,
     coverage:"unknown", style:b.number === 136199 ? "nitrogen" :
       b.number === 136108 ? "fissures" : b.number === 136472 ? "frost" : "basins",
   });
@@ -221,18 +226,18 @@ for (const b of asteroids) {
   const extent = shape?.extent ?? 1.07;
   profile(b.id, "asteroid", {
     model: shape?.model, number: b.number, spin: shape?.spin, tumble: b.rot,
-    extent, clearance: extent - .97, maxMap: 0, coverage: "unknown",
+    extent, maxMap: 0, coverage: "unknown",
     style: "basins", seed: b.number * .0713, gain: 1.48,
     ...(b.number === 324 ? { shape: [1.02, .98, 1] } : {}),
   });
 }
 profile(2000001, "asteroid", {
-  spin: [291.418, 66.764, 170.65, 952.1532], clearance: .05,
+  spin: [291.418, 66.764, 170.65, 952.1532],
   dem: [-29, 18, 4096], maxMap: 4096, coverage: "masked",
   sites: [["Occator", -120.7, 19.8], ["Ahuna Mons", -44.2, -10.5]],
 });
 profile(2000004, "asteroid", {
-  spin: [309.031, 42.235, 285.39, 1617.3329428], clearance: .135, extent: 1.13,
+  spin: [309.031, 42.235, 285.39, 1617.3329428], extent: 1.13,
   dem: [-51, 32, 4096], maxMap: 8192, coverage: "masked",
   sites: [["Bassin Rheasilvia", 90, -76], ["Claudia", 146, -1.6]],
 });

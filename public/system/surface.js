@@ -1,13 +1,18 @@
+import {stereoLight} from "../terrain/stereo.js";
 import { terrain, slope } from "./terrain.js";
-import { noise } from "./noise.js";
+import { photoGLSL } from "../terrain/ctx.js";
+import { noise, marsDust } from "./noise.js";
 import { bands } from "./rings.js";
 import { shadowGLSL } from "./eclipses.js";
-import { aerial, limb } from "./atmosphere.js";
+import { aerial, limb, surfaceLight } from "./atmosphere.js";
 
 export const common = /* glsl */ `
 varying vec3 local, point, normalAt, east, world;
 varying vec2 st;
 uniform sampler2D albedo, veil;
+#if BODY == 499
+  uniform vec3 patchCenter;
+#endif
 uniform vec3 sunlight, localSun, tint, haze;
 uniform float time, gain, polar;
 uniform bool fillLight, atmosphere, storms, enhanced, compressedMap;
@@ -212,8 +217,19 @@ export const surface =
   geology +
   air +
   aerial +
+  surfaceLight +
+  marsDust +
   /* glsl */ `
+#ifdef CTX
+${photoGLSL}
+#if BODY == 499
+${stereoLight}
+#endif
+#endif
 void main(){
+  #if BODY == 499
+    if(dot(normalize(local),patchCenter)>.9948) discard;
+  #endif
   vec3 p=normalize(local), n=normalize(normalAt), v=eyeDir();
   vec3 e=normalize(east), t=cross(n,e);
   float mu=max(0.,dot(n,v)), day=dot(n,sunlight);
@@ -255,10 +271,15 @@ void main(){
     #if BODY == 299 || BODY == 606
     }
     #endif
+    #ifdef CTX
+      base=ctxAlbedo(base,st);
+      #if BODY == 499
+        lightSurvey(hrscMap,hrscArea,hrscStretch,st,n,e,t,sunlight,N,terrainShade);
+      #endif
+    #endif
     #if BODY == 499
       if(storms && !scientific && atmosphere){
-        float dust=smoothstep(.15,.55,fbm(p*5.+vec3(cos(time*.12),sin(time*.12),0.)));
-        base=mix(base,vec3(.68,.32,.14),.45*dust);
+        base=dustLayer(base,p,time,1.);
       }
     #endif
   #endif
@@ -272,8 +293,7 @@ void main(){
     lit=pow(lit,.72);
     edge=smoothstep(-.105,.07,day);
   #endif
-  vec3 color=base*gain*((fillLight?.3:.006)+
-    (lit*1.19*terrainShade+.025)*edge*sun)+spec*edge*sun;
+  vec3 color=surfaceLight(base,lit,terrainShade,spec,edge*sun);
   #ifdef AIR
     if(atmosphere) color=throughAir(color,mu,day,v,sun);
   #endif

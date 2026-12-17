@@ -20,7 +20,7 @@ La scène est recentrée sur la Terre. Une unité vaut un rayon équatorial, soi
 
 Le modèle emploie l’ellipsoïde [WGS 84](https://earth-info.nga.mil/?action=wgs84&dir=wgs84) et une approximation du [temps sidéral moyen de Greenwich](https://aa.usno.navy.mil/faq/GAST). Le pôle moyen est fixe en J2000, avec une obliquité de 23,43928°. UTC tient lieu de UT1. La précession, la nutation et le mouvement polaire fin ne sont pas modélisés. Les éphémérides couvrent 2025 à 2031.
 
-La perspective a un champ vertical de 40°. Le rayon apparent assure la continuité avec la carte. La caméra s’incline vers l’horizon à courte distance. Sa limite de 60 km est mesurée par rapport au rayon équatorial. L’altitude et la barre d’échelle horizontale au centre sont approximatives, notamment aux pôles et en présence de relief. Les repères agrandis n’altèrent pas la géométrie de la Terre en gros plan.
+La perspective a un champ vertical de 40°. Le rayon apparent assure la continuité avec la carte. La caméra s’incline vers l’horizon à courte distance. La limite commune de 200 km se mesure par rapport au rayon équatorial terrestre. Pour les corps allongés, le moteur utilise le rayon de l’enveloppe extérieure. L’altitude et la barre d’échelle horizontale au centre sont approximatives, notamment aux pôles et en présence de relief. Les repères agrandis n’altèrent pas la géométrie de la Terre en gros plan.
 
 ## Cartes locales
 

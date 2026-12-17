@@ -18,7 +18,14 @@ try {
     if (["warning", "error"].includes(m.type())) errors.push(m.text());
   });
   const field = (name) => page.locator('[data-f="' + name + '"]');
-  await page.addInitScript(() => (Date.now = () => Date.parse("2026-03-20T13:00:00Z")));
+  await page.addInitScript(() => {
+    Date.now = () => Date.parse("2026-03-20T13:00:00Z");
+    const write=CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText=function(text,...args){
+      if(this.canvas.dataset.f==="hud" && /Altitude|km du sol/.test(text)) window.altitude=text;
+      return write.call(this,text,...args);
+    };
+  });
   await page.goto("http://127.0.0.1:" + server.address().port);
   await field("boot").waitFor({ state: "hidden" });
   await field("speed").selectOption("0");
@@ -48,6 +55,17 @@ try {
     }
     await field("more").click();
     console.log("Zoom", id, "OK");
+  }
+  for (const id of [10,399,301,499,699,402,2136108,90000030]) {
+    await page.evaluate(()=>window.altitude="");
+    await choose(id,[399,499,699].includes(id));
+    await page.mouse.move(550,393);
+    for(let i=0;i<8;i++) await page.mouse.wheel(0,-295);
+    await check(id+"-limit");
+    assert.equal(await field("space").getAttribute("data-body"),String(id));
+    const altitude=await page.evaluate(()=>window.altitude);
+    console.log("Limite",id,altitude);
+    assert.match(altitude,/\b200\s+km/);
   }
   // Controlled failures only after the clean run. Keep buffers and maps
   // intact and simulate a driver exception on the next indexed draw.

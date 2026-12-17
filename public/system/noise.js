@@ -45,3 +45,10 @@ float basin(float r) {
   return -.7*(1.-smoothstep(.15,.39,r)) + .29*exp(-1900.*(r-.39)*(r-.39));
 }
 `;
+
+export const marsDust = /* glsl */ `
+vec3 dustLayer(vec3 base, vec3 p, float time, float amount) {
+  float dust=smoothstep(.15,.55,fbm(p*5.+vec3(cos(time*.12),sin(time*.12),0.)));
+  return mix(base,vec3(.68,.32,.14),.45*dust*amount);
+}
+`;

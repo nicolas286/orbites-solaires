@@ -2,6 +2,13 @@
 // aerosol layer and the much fainter upper haze, including on the atlas.
 export const airRadius = (id) => id === 606 ? 1.064 : id === 399 ? 1.028 : 1.035;
 
+// Keep the same linear-light response on the sphere and on terrain tiles.
+export const surfaceLight = /* glsl */ `
+vec3 surfaceLight(vec3 base, float lit, float shade, float spec, float visible) {
+  return base*gain*((fillLight?.3:.006)+(lit*1.19*shade+.025)*visible)+spec*visible;
+}
+`;
+
 // Two exponential density profiles. The phase functions use the angle
 // between incoming sunlight and the ray towards the observer. Coefficients
 // are illustrative, tuned for the exposure of each map in linear RGB.

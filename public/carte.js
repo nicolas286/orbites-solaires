@@ -1,15 +1,16 @@
 import { PI, TAU, RAD, AU, DAY, start, stop, clamp, mix, dot, len, plus, minus, mul, unit, cross, zero, activeBodies, available, groupOf, byId, sun, planets, readOrbits, solve } from "./astronomy.js";
 import { DetailGroups, detailScale } from "./detail.js";
 import { SimulationClock } from "./clock.js";
-import { OrbitMotion, entryPose, sitePose, companionPose, maxScale, distanceInRadii, approach, focal, turn, surfaceDelay } from "./earth/camera.js";
+import { OrbitMotion, entryPose, sitePose, companionPose, maxScale, maxRadius, fullSky, distanceInRadii, approach, focal, turn, surfaceDelay } from "./earth/camera.js";
 import { interpolatePose } from "./camera.js";
-import { config, visualRadius, projectedExtent, skyExtent, discPadding } from "./system/profiles.js";
+import { config, visualRadius, projectedExtent, discPadding } from "./system/profiles.js";
+import { SurfaceFlight, Descent } from "./terrain/flight.js";
 import { SystemView } from "./system/view.js";
 import { drawSolarOptics, solarExposure } from "./system/solar-optics.js";
 import { asteroids } from "./asteroids/catalogue.js";
 import { BeltOverview, beltScale } from "./asteroids/distribution.js";
 import { transNeptunians } from "./kuiper/catalogue.js";
-import { OortCloud, oortScale, innerAU, outerAU } from "./oort.js";
+import { OortCloud, oortScale } from "./oort.js";
 import { comets, drawCometArc, drawCometSymbol } from "./comets.js";
 import { BeltNavigation, pointsAtBelt } from "./asteroids/navigation.js";
 import { AtlasSky } from "./sky/atlas.js";
@@ -310,7 +311,10 @@ import { drawStarNames } from "./sky/labels.js";
       g.fill();
       return;
     }
-    if (icons[b.id] && (guide || r < 4 || ((moving || r < 90) && !sceneView.failed))) {
+    // Keep an inexpensive stand-in only while the perspective draw is
+    // pending. A real WebGL failure still gets the full CPU renderer.
+    const pending = closeUp && b === selected && orbital() && !sceneView.blocked;
+    if (icons[b.id] && (guide || r < 4 || ((pending || moving || r < 90) && !sceneView.failed))) {
       const extent = r * discPadding(b) * 96/95;
       g.drawImage(icons[b.id],x-extent,y-extent,2*extent,2*extent);
       return;
@@ -339,7 +343,9 @@ import { drawStarNames } from "./sky/labels.js";
   const motion = new OrbitMotion();
   const atlasSky = new AtlasSky();
   const namesButton = el("names"), starsButton = el("stars");
-  let showLabels = true, showStars = false;
+  const atlasButton = el("surface-atlas");
+  let atlasKey;
+  let showLabels = true, showStars = false, showAtlas = true;
   try {
     showLabels = localStorage.getItem("orbites.names") !== "no";
     showStars = localStorage.getItem("orbites.starNames") === "yes";
@@ -348,25 +354,42 @@ import { drawStarNames } from "./sky/labels.js";
     namesButton.setAttribute("aria-pressed", String(showLabels));
     namesButton.title = showLabels ? "Masquer les noms" : "Afficher les noms";
     starsButton.disabled = !showLabels;
+    atlasButton.disabled = !showLabels;
+    atlasButton.setAttribute("aria-pressed", String(showLabels && showAtlas));
+    atlasButton.title = !showLabels ? "Active Noms pour afficher l’atlas" :
+      (showAtlas ? "Masquer" : "Afficher") + " les noms des lieux";
     starsButton.setAttribute("aria-pressed", String(showLabels && showStars));
     starsButton.title = showLabels ? "Noms des étoiles" : "Active Noms pour afficher les étoiles";
   }
   syncNames();
-  for (const button of [namesButton, starsButton]) {
+  for (const [button, key] of [[namesButton,"names"],[starsButton,"starNames"],[atlasButton,null]]) {
     button.addEventListener("click", () => {
-      const all = button === namesButton;
-      if (all) showLabels = !showLabels;
+      if (button === namesButton) showLabels = !showLabels;
+      else if (button === atlasButton) showAtlas = !showAtlas;
       else showStars = !showStars;
       syncNames();
       try {
-        localStorage.setItem(all ? "orbites.names" : "orbites.starNames", (all ? showLabels : showStars) ? "yes" : "no");
+        localStorage.setItem("orbites."+(key??atlasKey), button.getAttribute("aria-pressed")==="true" ? "yes" : "no");
       } catch {}
       redraw();
     });
   }
   let anchorX = 0, anchorY = 0;
+  const descent = new Descent();
   const orbital = () => closeUp && !flat && !sceneView.failed;
   let arrival;
+  let flight = null;
+  const terrainTools = el("terrain-tools");
+  const orient = el("orient"), orbit = el("orbit"), light = el("light");
+  orbit.onclick = () => fly(selected.id,true);
+  orient.onclick = () => {
+    if (!flight) return;
+    flight.orient = !flight.orient;
+    orient.setAttribute("aria-pressed", String(flight.orient));
+    orient.textContent = flight.orient ? "Déplacer" : "Orienter";
+    orient.title = flight.orient ? "Glisser pour se déplacer" : "Glisser pour orienter la caméra";
+  };
+  light.onclick = () => sceneView.dialog.querySelector("[name=fillLight]").click();
   let W = 0,
     H = 0,
     dpr = 1,
@@ -438,6 +461,7 @@ import { drawStarNames } from "./sky/labels.js";
   let manual = false;
   const kuiper = new BeltOverview("kuiper");
   const kuiperScale = () => Math.max(12, Math.min(W-40,(H-100)/(flat ? 1 : .72))) / (114*AU);
+  const cloudThreshold = () => kuiperScale()*.11;
   const oort = new OortCloud();
   const outerRoute = el("outer-route");
   const outerTools = el("outer-tools");
@@ -445,6 +469,11 @@ import { drawStarNames } from "./sky/labels.js";
   cometRoute.onclick = () => fly("comets");
   outerRoute.onclick = () => fly(pick === "oort" ? "kuiper" : "oort");
   function cameraFor(b = selected) {
+    const pose=framing(b);
+    if (orbital()) pose.z=Math.min(pose.z,maxScale(H,config(b)));
+    return pose;
+  }
+  function framing(b) {
     if (orbital()) {
       if (b.comet && !literal && sceneView.settings.mode !== "science") {
         const size = Math.min(H*.16, W*.105) / config(b).extent;
@@ -549,6 +578,21 @@ import { drawStarNames } from "./sky/labels.js";
       if (t >= 1) {
         moving = null;
         camera = next;
+        return;
+      }
+      if (moving.surface) {
+        // Change hemisphere in orbit, then descend with the camera locked
+        // to the rotating site. Follow the same path in reverse on ascent.
+        const surface = moving.surface;
+        const far = flight ? a : next, near = flight ? next : a;
+        const progress = flight ? h : 1-h;
+        const bridge = maxScale(H,{...config(selected),clearance:surface.region.limit});
+        const pose = surface.pose(selected,ms);
+        const inOrbit = progress < .48;
+        const ratio = inOrbit ? progress/.48 : (progress-.48)/.52;
+        const z = inOrbit ? far.z*(bridge/far.z)**ratio : bridge*(near.z/bridge)**ratio;
+        moving.local = inOrbit ? null : surface;
+        camera = { ...interpolatePose(far,pose,Math.min(1,progress/.48)), z, center:selected.xyz };
         return;
       }
       const d = len(minus(a.center, next.center)),
@@ -661,7 +705,7 @@ import { drawStarNames } from "./sky/labels.js";
         b.orbit.a * s < (b.parent === selected.id ? 3.5 : 13) &&
         b !== selected;
       if (group) continue;
-      if (!literal) {
+      if (!literal && !(closeUp && b===selected && r>=maxRadius(H,b)*.4)) {
         let cap = (glyphR[b.id] || 4.65) * (mobile ? 0.86 : 1);
         if (b.asteroid) cap = (2.6 + 3.4 * Math.sqrt(b.r / 470)) * (mobile ? .82 : 1);
         if (b.tno) cap = (3 + 2.8 * b.r / 1188) * (mobile ? .84 : 1);
@@ -716,7 +760,9 @@ import { drawStarNames } from "./sky/labels.js";
     let maxLen = Math.min(W * 0.25, 116);
     const depth = distanceInRadii(H, radius * camera.z);
     const scale = orbital() && !sceneView.canvas.hidden
-      ? focal(H) / (radius * approach(depth).range) : camera.z;
+      ? flight ? focal(H)*1000*Math.cos(flight.angle)/flight.altitude
+        : config(selected).atlas ? focal(H)/(radius*(depth-1))
+        : focal(H) / (radius * approach(depth).range) : camera.z;
     let dist = maxLen / scale;
     let unit = dist > 0.7 * AU ? AU : 1,
       val = dist / unit;
@@ -729,7 +775,8 @@ import { drawStarNames } from "./sky/labels.js";
     line(x - pixels, y, x, y, "#d7e4f0", 1.25);
     for (let a of [x - pixels, x]) line(a, y - 3, a, y + 3, "#d7e4f0");
     textAt(
-      unit === 1 ? distance(n) : n.toLocaleString("fr-FR") + " ua",
+      flight && n < 1 ? "≈ " + Math.round(n*1000) + " m" :
+        unit === 1 ? distance(n) : n.toLocaleString("fr-FR") + " ua",
       x,
       y - 15,
       "#d6e5f4",
@@ -742,8 +789,8 @@ import { drawStarNames } from "./sky/labels.js";
   // With a fixed zoom and no moving labels, only the UTC strip changes.
   // Keep the footer and scale on the existing canvas until the view changes.
   let lastHud = null;
-  function hud(solarDisc, visibility, contact) {
-    const isolated = !solarDisc && skyTargets && !skyTargets.visible.length && !(showLabels && showStars) && !selected.comet &&
+  function hud(solarDisc, visibility, contact, atlas) {
+    const isolated = !atlas && !flight && !solarDisc && skyTargets && !skyTargets.visible.length && !(showLabels && showStars) && !selected.comet &&
       closeUp && !moving && !requested && !belt.blend && H > 120;
     const second = Math.floor(ms / 1000);
     const sameView = isolated && lastHud?.body === selected && lastHud.scale === camera.z;
@@ -793,10 +840,10 @@ import { drawStarNames } from "./sky/labels.js";
           : pick === "kuiper" ? "Ceinture de Kuiper"
           : pick === "belt" ? "Ceinture principale" : selected.name;
     let sub = literal ? "Tailles réelles" : "Repères agrandis";
-    if (selected !== sun) {
+    if (selected !== sun || (pick==="10" && orbital() && !sceneView.canvas.hidden)) {
       if (orbital() && !sceneView.canvas.hidden) {
         const radius=visualRadius(selected);
-        const height = radius * (distanceInRadii(H, radius * camera.z) - 1);
+        const height = radius * distanceInRadii(H, radius * camera.z) - config(selected).altitudeRadius;
         sub = "Altitude  ·  " + distance(height);
       } else if (closeUp) sub = "Diamètre  ·  " + distance(2 * selected.r);
       else {
@@ -814,11 +861,21 @@ import { drawStarNames } from "./sky/labels.js";
     if (pick === "oort") sub = "Modèle hypothétique";
     if (pick === "comets") sub = details.failed.has("comets") ? "Éphémérides indisponibles" :
       available.has("comets") ? "JPL Horizons · 2025–2031" : "Chargement…";
-    if (selected.comet && closeUp) sub = "Soleil · " + pretty(len(selected.rel));
+    if (selected.comet && closeUp) {
+      const solarDistance="Soleil · " + pretty(len(selected.rel));
+      if (!orbital() || sceneView.canvas.hidden) sub=solarDistance;
+      else if (W>=520) sub+="   ·   "+solarDistance;
+      else title+="   ·   "+solarDistance;
+    }
+    if (flight && !moving && !sceneView.canvas.hidden) {
+      title = selected.name+" · " + Math.abs(flight.lat/RAD).toFixed(2) +
+        (flight.lat>=0?"° N":"° S") + "  " + Math.abs(flight.lon/RAD).toFixed(2) + (flight.lon>=0?"° E":"° O");
+      sub = flight.ready ? nf.format(flight.altitude/1000) + " km du sol · " + flight.status : flight.status;
+    }
     if (requested) sub = requested.body.name + " · Chargement…";
     textAt(title, 16, H - 37, "#eff6ff", "left", base, 500);
     textAt(sub, 16, H - 17, "#b3c9df", "left", small);
-    if (!belt.blend) bar();
+    if (!belt.blend && (!flight || (!moving && flight.ready && flight.angle < 1.48))) bar();
     g.restore();
   }
   const regions = [
@@ -1132,7 +1189,7 @@ import { drawStarNames } from "./sky/labels.js";
     // Both belts remain in the physical atlas regardless of the starting
     // destination. Membership of the named group follows the field of view.
     belt.update(t, camera.z / beltScale(W,H), flat, literal, reduced, moving);
-    const distant = (pick === "oort" || moving?.fromCloud) && camera.z < kuiperScale() * .44;
+    const distant = camera.z < cloudThreshold();
     if (!distant && oort.layer) oort.release();
     const cometView = pick === "comets";
     const outer = !distant && !cometView && (pick === "kuiper" || (!moving && camera.z <= kuiperScale()*1.28));
@@ -1155,22 +1212,37 @@ import { drawStarNames } from "./sky/labels.js";
     // In a full perspective view WebGL already projects and picks neighbours.
     // Only build the atlas list if the 3D draw falls back or blends with it.
     const fullView = orbital() && !moving && !belt.blend &&
-      projectedExtent(selected, visualRadius(selected) * camera.z) >= skyExtent(W,H);
+      projectedExtent(selected, visualRadius(selected) * camera.z) >= fullSky(W,H,selected);
     const atlasObjects = () => objects().sort((a, b) => a.z - b.z);
     let set = distant || belt.blend > .5 ? [] : fullView ? objects([selected]) : atlasObjects();
-    const visibleBody = b => set.find(v=>v.b===b && v.r>=18 && !v.guide);
+    const visibleBody = b => set.find(v=>v.b===b && v.r>=Math.min(18,maxRadius(H,b)*.4) && !v.guide);
     const focus = (closeUp && visibleBody(selected)) ||
       (moving?.leavingDetail && visibleBody(moving.origin));
     const rendered = sceneView.draw(focus
-      ? { width: W, height: H, view: camera, object: focus, flat, clock, t }
+      ? { width: W, height: H, view: camera, object: focus, flat, clock, t, flight: moving ? moving.local : flight,
+          zoomLog: moving ? 0 : motion.zoomLog }
       : null);
+    const showTerrain = rendered && !moving && !flat && closeUp && !!config(selected).atlas;
+    if (terrainTools.hidden === showTerrain) terrainTools.hidden = !showTerrain;
+    if (showTerrain) {
+      const key=config(selected).atlas.key+"Atlas";
+      if(key!==atlasKey){
+        atlasKey=key;
+        showAtlas=true;
+        try { showAtlas=localStorage.getItem("orbites."+key)!=="no"; } catch {}
+        syncNames();
+      }
+      orbit.hidden = !flight;
+      orient.hidden = !flight?.ready;
+      light.hidden = !flight?.night || sceneView.settings.fillLight;
+    }
     if (fullView && !rendered) set = atlasObjects();
     let starView;
     const useDisc = v => !v.guide && v.r >= 4;
     const gpuSky = beltView || !!moving;
     const renderAtlas = !rendered && (gpuSky || set.some(useDisc)) &&
       sceneView.beginAtlas(!!focus, gpuSky ? { width: W, height: H, t } : null);
-    if (rendered && !flat && projectedExtent(focus.b,focus.r) >= skyExtent(W,H)) {
+    if (rendered && !flat && projectedExtent(focus.b,focus.r) >= fullSky(W,H,focus.b)) {
       set = [focus];
       skyTargets = sceneView.engine.targets;
     } else {
@@ -1238,10 +1310,12 @@ import { drawStarNames } from "./sky/labels.js";
     const solarDisc = glare && rendered && (focus.b === sun
       ? focus : targets?.items.find(item => item.b === sun && item.depth > 0));
     const contact = solarDisc && solarDisc !== focus ? targets.solarContact(solarDisc) : null;
+    const atlas = showTerrain && showLabels && showAtlas;
     if (solarDisc && solarExposure(solarDisc.r, Math.min(W, H))) {
       const light = solarDisc === focus ? 1 : targets.solarVisibility(solarDisc, contact);
-      hud(light ? solarDisc : null, light, contact);
-    } else hud();
+      hud(light ? solarDisc : null, light, contact, atlas);
+    } else hud(null, null, null, atlas);
+    if (atlas) sceneView.engine.drawAtlas(g,W,H,family);
     if (showLabels && skyTargets?.visible.length) sceneView.drawNames(g, skyTargets, hits, hov, family, small, contact);
     if (showLabels && showStars) {
       const pose = skyTargets ? cameraFrame(skyTargets.camera,W,H) : starView;
@@ -1313,9 +1387,32 @@ import { drawStarNames } from "./sky/labels.js";
       motion.update(moving.destination, t, H, dragging, reduced);
     }
     newView();
+    if (orbital() && !moving) camera.z=Math.min(camera.z,maxScale(H,motion.profile));
+    const previousScale = camera.z;
+    const oldX=anchorX-W*(camera.shiftX||0), oldY=anchorY-H*(camera.shiftY||0);
     const inertia = !moving && (orbital()
       ? motion.update(camera, t, H, dragging, reduced)
       : stepAtlasZoom(t));
+    if (!moving && orbital() && config(selected).atlas) {
+      const {radius,atlas:{limit:approachLimit}}=config(selected);
+      const before = distanceInRadii(H,previousScale*visualRadius(selected));
+      const after = distanceInRadii(H,camera.z*visualRadius(selected));
+      if (flight || before!==after || after<=1+approachLimit) {
+        const view=flight || SurfaceFlight.capture(selected,ms,camera,(before-1)*radius*1000);
+        descent.update(view,before,after,centering ? 0 : anchorX-W*(camera.shiftX||0),
+          centering ? 0 : anchorY-H*(camera.shiftY||0),H,sceneView.engine?.terrain,
+          centering ? 0 : oldX,centering ? 0 : oldY);
+        Object.assign(camera,view.pose(selected,ms));
+        if (after>1+approachLimit) flight=null;
+        else if (!flight) {
+          flight=view;
+          motion.vx=motion.vy=0;
+          orient.setAttribute("aria-pressed","false");
+          orient.textContent="Orienter";
+          orient.title="Glisser pour orienter la caméra";
+        }
+      }
+    }
     if (requested) {
       const z = detailScale(W,H,requested.body);
       if (camera.z<z) {
@@ -1327,8 +1424,12 @@ import { drawStarNames } from "./sky/labels.js";
         fly(body.id,detail,site);
         return;
       }
-    } else if (orbital() && !moving && camera.z * visualRadius(selected) < Math.min(W, H) * .045) {
-      back();
+    } else if (orbital() && !moving && camera.z * visualRadius(selected) < Math.min(Math.min(W,H)*.045,maxRadius(H,selected)*.4)) {
+      closeUp=false;
+      zoomFocus=null;
+      retarget(selected,selected===sun?"all":selected.id);
+      sceneView.cancelPlan();
+      outerZoom(previousScale);
     }
     render(t);
     if (!moving && !inertia) sceneView.cancelPlan();
@@ -1340,7 +1441,7 @@ import { drawStarNames } from "./sky/labels.js";
     if (moving || (requested && camera.z<detailScale(W,H,requested.body)) || speed > 1 || inertia || animate || (belt.flying && belt.blend && !reduced)) redraw();
     else if (speed === 1) {
       const utcTick = Math.max(40, 1008 - (Date.now() % 1000));
-      const delay = skyTargets && !reduced
+      const delay = skyTargets && !reduced && !flight
         ? Math.min(utcTick, surfaceDelay(selected,H,camera.z,sceneView.settings.atmosphere))
         : utcTick;
       sceneView.engine?.idle();
@@ -1376,6 +1477,9 @@ import { drawStarNames } from "./sky/labels.js";
   }
   function fly(dest, detail = false, site = null) {
     if (!loaded) return;
+    zoomFocus=null;
+    centering=false;
+    descent.reset();
     cancelRequest();
     const body = byId[dest];
     if (body?.moon || body?.asteroid || body?.tno || body?.comet) {
@@ -1408,24 +1512,33 @@ import { drawStarNames } from "./sky/labels.js";
     panY = 0;
     manual = false;
     hov = 0;
-    const fromCloud = pick === "oort" || moving?.fromCloud;
     pick = String(dest);
     outerTools.hidden = true;
     belt.select(pick === "belt");
     selected = byId[dest] || sun;
+    const previousFlight = flight;
+    flight = site?.[3]?.path && !flat ? new SurfaceFlight(site,selected.id) : null;
+    const surface = origin === selected && detail && !flat ? flight || previousFlight : null;
+    if (previousFlight && !surface) from.z = Math.min(from.z,maxScale(H,{...config(origin),clearance:previousFlight.region.limit}));
     sceneView.select(selected.id);
     closeUp =
       detail || pick === "10" || (selected !== sun && !selected.sats.length);
     if (closeUp) {
       motion.profile=config(selected);
       arrival = site?.companion ? site : site ? sitePose(selected,ms,site) : entryPose(selected);
+      if (flight) {
+        arrival = { ...flight.pose(selected,ms), distance:1+flight.altitude/flight.region.radius };
+        orient.setAttribute("aria-pressed","false");
+        orient.textContent = "Orienter";
+        orient.title = "Glisser pour orienter la caméra";
+      }
     }
     choice.value = pick;
     el("read").textContent =
       choice.selectedOptions[0].textContent + (detail ? " · Gros plan" : "");
     const to = cameraFor();
     if (closeUp || selected !== sun)
-      sceneView.plan(selected, closeUp, to.z * visualRadius(selected) * 2);
+      sceneView.plan(selected, closeUp || !flat, to.z * visualRadius(selected) * 2);
     else sceneView.cancelPlan();
     const dist = len(minus(to.center, from.center));
     let span = Math.max(
@@ -1436,12 +1549,12 @@ import { drawStarNames } from "./sky/labels.js";
       ? null
       : {
           from,
-          fromCloud,
           origin,
           offset: minus(from.center, origin.xyz),
           leavingDetail,
+          surface,
           ts: performance.now(),
-          duration: clamp(450 + span * 67, 460, 1480),
+          duration: surface ? 1650 : clamp(450 + span * 67, 460, 1480),
         };
     redraw();
   }
@@ -1455,6 +1568,7 @@ import { drawStarNames } from "./sky/labels.js";
     else fly(b.id, b.moon);
   }
   function back() {
+    if (flight) return fly(selected.id,true);
     if (pick === "oort" || (selected.tno && (!closeUp || !selected.sats.length))) fly("kuiper");
     else if (selected.comet) fly("comets");
     else if (pick === "comets") fly("oort");
@@ -1470,103 +1584,120 @@ import { drawStarNames } from "./sky/labels.js";
     manual = true;
     return moving ? (moving.destination ??= cameraFor()) : camera;
   }
+  // Scale changes never call fly(). Keep the same physical centre on the
+  // screen, including any unfinished logarithmic wheel or pinch movement.
+  function retarget(body, key) {
+    const [x,y] = project(body.xyz);
+    panX = x-W/2;
+    panY = y-H/2;
+    camera.center = body.xyz;
+    camera.shiftX = camera.shiftY = 0;
+    selected = body;
+    pick = choice.value = String(key);
+    el("read").textContent = choice.selectedOptions[0].textContent;
+    if (pick !== "belt") belt.select(false);
+    manual = true;
+  }
+
+  function outerZoom(previous) {
+    const base = kuiperScale();
+    if (camera.z < base*1.28 && camera.z < previous) {
+      if (selected !== sun || pick==="belt" || pick==="inner" || pick==="10")
+        retarget(sun,"all");
+      const weight = z=>clamp(z/base-.44,0,.84);
+      const keep = weight(camera.z)/Math.max(1e-8,weight(previous));
+      panX *= keep;
+      panY *= keep;
+      if (pick==="all" && !flat && keep<1)
+        Object.assign(camera,interpolatePose(camera,cameraFor(sun),1-keep));
+    }
+    if (camera.z<cloudThreshold() && pick!=="oort") retarget(sun,"oort");
+    else if (camera.z>=cloudThreshold() && pick==="oort") retarget(sun,"kuiper");
+    else if (camera.z>base*2 && pick==="kuiper") retarget(sun,"all");
+  }
+
   function stepAtlasZoom(t) {
     if (!motion.zoomLog) return false;
     const previous = camera.z;
     const q = motion.stepZoom(t, reduced);
-    if (pick === "oort") {
-      camera.z *= q;
-      return !!motion.zoomLog;
-    }
-    panX = (panX - anchorX) * q + anchorX;
-    panY = (panY - anchorY) * q + anchorY;
     camera.z *= q;
-    if (q<1 && camera.z < kuiperScale()*1.28) {
-      // Hand off to the heliocentric atlas without moving the Sun on screen.
-      // Progressively release the pointer anchor only in the last zoom range,
-      // so even an off-centre zoom from Sedna ends with the whole belt in view.
-      if (pick!=="all" && pick!=="kuiper" && pick!=="comets") {
-        const [x,y]=project(sun.xyz);
-        panX=x-W/2;
-        panY=y-H/2;
-        selected=sun;
-        camera.center=sun.xyz;
-        camera.shiftX=camera.shiftY=0;
-        closeUp=false;
-        belt.select(false);
-        pick=choice.value="all";
-        el("read").textContent=choice.selectedOptions[0].textContent;
-        sceneView.cancelPlan();
+    if (pick !== "oort") {
+      if (q>1 && zoomFocus) {
+        const [px,py] = project(zoomFocus.xyz);
+        // Keep a small, symbolic body under the cursor as distances grow.
+        // Centre it gradually when it becomes a resolved disc.
+        const size = camera.z*visualRadius(zoomFocus);
+        const threshold=Math.min(Math.min(W,H)*.07,maxRadius(H,zoomFocus)*.7);
+        const lock = clamp(size/threshold,0,1);
+        const a = 1-Math.pow(1/q,1.8);
+        const tx = (px-W/2-panX)/q+panX;
+        const ty = (py-H/2-panY)/q+panY;
+        panX += W/2+mix(tx,anchorX*(1-lock),a)-px;
+        panY += H/2+mix(ty,anchorY*(1-lock),a)-py;
+        if (size>=threshold && !flat && !sceneView.failed) {
+          retarget(zoomFocus,zoomFocus.id);
+          zoomFocus = null;
+          centering = true;
+          camera.shiftX=panX/W;
+          camera.shiftY=panY/H;
+          panX=panY=0;
+          closeUp=true;
+          arrival = {right:camera.right,up:camera.up,fwd:camera.fwd};
+          motion.profile=config(selected);
+          sceneView.select(selected.id);
+          const max = maxScale(H,motion.profile);
+          camera.z = Math.min(max,camera.z);
+          motion.zoomLog = Math.min(motion.zoomLog,Math.log(max/camera.z));
+          sceneView.plan(selected,true,2*camera.z*visualRadius(selected));
+          return !!motion.zoomLog;
+        }
+      } else {
+        panX = (panX-anchorX)*q+anchorX;
+        panY = (panY-anchorY)*q+anchorY;
       }
-      const base = kuiperScale();
-      const weight = z=>clamp(z/base-.45,0,.83);
-      const keep = weight(camera.z)/Math.max(1e-8,weight(previous));
-      panX *= keep;
-      panY *= keep;
-      // Leave the local moon plane progressively. A near edge-on local
-      // plane can otherwise collapse the outer belt into a thin line.
-      if (pick==="all" && !flat) Object.assign(camera,interpolatePose(camera,cameraFor(sun),1-keep));
     }
+    outerZoom(previous);
     return !!motion.zoomLog;
   }
+
+  let zoomFocus = null;
+  let centering = false;
   let lastZoom = -Infinity;
   function zoom(f, cx = W / 2, cy = H / 2) {
     if (!loaded) return;
     cancelRequest();
-    const now = performance.now(), fresh = now - lastZoom > 550;
-    lastZoom = now;
-    // Let a continuous wheel/pinch gesture finish on Kuiper. A new gesture
-    // from that stop, or the explicit route button, crosses the empty gap.
-    if (f < 1 && fresh && !moving && (pick === "kuiper" || pick === "comets" || pick === "all") &&
-        camera.z <= kuiperScale() * .451) return fly("oort");
-    if (pick === "oort") {
-      if (moving) return;
-      manual = true;
-      const base = oortScale(W,H), limit = base * outerAU / innerAU;
-      if (f > 1 && camera.z >= limit * .999) return fly("kuiper");
-      motion.zoom(camera.z, f, base * .75, limit);
-      redraw();
-      return;
-    }
+    const now=performance.now();
+    const fresh=now-lastZoom>480 || Math.hypot(cx-W/2-anchorX,cy-H/2-anchorY)>24;
+    if (fresh || f<1 || cx-W/2!==anchorX || cy-H/2!==anchorY) descent.reset();
+    if (fresh || f<1) centering=false;
+    lastZoom=now;
+    anchorX=cx-W/2;
+    anchorY=cy-H/2;
+    const min = oortScale(W,H)*.75;
+    if (moving && !orbital()) stopMove();
     if (orbital()) {
-      const target = motion.zoom(steer().z, f, .001 / visualRadius(selected), maxScale(H,config(selected)));
+      zoomFocus=null;
+      const target = motion.zoom(steer().z, f, min, maxScale(H,motion.profile));
       sceneView.plan(selected, true, target * visualRadius(selected) * 2);
-      redraw();
-      return;
-    }
-    stopMove();
-    if (pick === "belt" || pick === "kuiper" || pick === "comets") {
+    } else {
       manual = true;
-      const base = pick === "belt" ? beltScale(W,H) : kuiperScale();
-      anchorX = cx - W/2;
-      anchorY = cy - H/2;
-      const z = motion.zoom(camera.z, f, kuiperScale()*.45, base*64);
-      if (pick === "belt") belt.zoom(f, z / base, pointsAtBelt(camera, project(sun.xyz), cx, cy) && !trackAt(cx, cy));
-      redraw();
-      return;
-    }
-    if (!flat && !sceneView.failed && !closeUp &&
-        f > 1 && camera.z * Math.exp(motion.zoomLog) * f * visualRadius(selected) > Math.min(W, H) * .18) {
-      fly(selected.id, true);
-      return;
-    }
-    manual = true;
-    let limit = Math.min(W, H) / 9;
-    if (f > 1) {
-      for (const body of activeBodies) {
-        let [px, py] = project(body.xyz);
-        let dx = Math.hypot(px - cx, py - cy);
-        if (dx <= body.r * camera.z) {
-          limit = Math.min(
-            limit,
-            Math.max(camera.z, (Math.min(W, H) * 0.47) / body.r),
-          );
-        }
+      if (fresh || f<1 || pick==="oort") zoomFocus=null;
+      if (!flat && f>1 && !zoomFocus && pick!=="oort" && !belt.blend && !belt.flying) {
+        const hit = trackAt(cx,cy,true);
+        if (hit && byId[hit.id] && !hit.traceOnly) zoomFocus=hit;
+        else if (selected!==sun && Math.hypot(cx-W/2-panX,cy-H/2-panY)<24)
+          zoomFocus=selected;
       }
+      const limit = zoomFocus ? maxScale(H,config(zoomFocus)) : Math.min(W,H)/9;
+      const z=motion.zoom(camera.z,f,min,limit);
+      // Prepare only the body locked under the pointer. The atlas keeps
+      // rendering until the normal perspective threshold is crossed.
+      if (zoomFocus && f>1 && !flat && !sceneView.failed)
+        sceneView.plan(zoomFocus,true,Math.max(200,2*z*visualRadius(zoomFocus)));
+      else if (f<1) sceneView.cancelPlan();
+      if (pick==="belt") belt.zoom(f,z/beltScale(W,H),
+        !zoomFocus && pointsAtBelt(camera,project(sun.xyz),cx,cy) && !trackAt(cx,cy));
     }
-    anchorX = cx - W * 0.5;
-    anchorY = cy - H * 0.5;
-    motion.zoom(camera.z, f, kuiperScale()*.45, limit);
     redraw();
   }
   function stopMove() {
@@ -1574,9 +1705,9 @@ import { drawStarNames } from "./sky/labels.js";
     if (!moving) return;
     moving = null;
     manual = true;
-    if (pick === "oort" || camera.z < kuiperScale() * .44) {
+    if (pick === "oort" || camera.z < cloudThreshold()) {
       panX = panY = 0;
-      camera = cameraFor();
+      camera.center = selected.xyz;
       return;
     }
     panX += dot(minus(selected.xyz, camera.center), camera.right) * camera.z;
@@ -1584,6 +1715,7 @@ import { drawStarNames } from "./sky/labels.js";
     camera.center = selected.xyz;
   }
   function trackAt(cx, cy, touch = false) {
+    if (flight) return null;
     if (skyTargets) {
       // The HUD is drawn on top. Its labels take precedence over the disc
       // behind them, then the 3D ray resolves overlaps by depth.
@@ -1747,7 +1879,9 @@ import { drawStarNames } from "./sky/labels.js";
         anchorY = v - H/2;
       }
     } else if (orbital()) {
-      motion.drag(steer(), x - last[0], y - last[1], H, reduced);
+      descent.reset();
+      if (flight) flight.drag(x-last[0],y-last[1],H,e.shiftKey);
+      else motion.drag(steer(), x - last[0], y - last[1], H, reduced);
     } else if (["belt", "kuiper", "oort", "comets"].includes(pick) && !flat && !e.shiftKey) {
       manual = true;
       turn(camera, (last[0] - x) * 2/H, (y - last[1]) * 2/H);
